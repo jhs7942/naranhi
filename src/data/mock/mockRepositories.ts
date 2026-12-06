@@ -1,0 +1,127 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import type { Repositories, SettingsStore } from '../repositories';
+import type { AlbumTheme, DiaryEntry, MemberId, NewDiaryEntry } from '../types';
+import { couple, seedEntries, seedEvents, seedPhotos, seedWishes } from './seed';
+
+const KEY_LOCAL_ENTRIES = 'naranhi/diary/localEntries';
+const KEY_OUTBOX = 'naranhi/sync/outbox';
+const KEY_ALBUM_THEME = 'naranhi/settings/albumTheme';
+
+export interface OutboxItem {
+  id: string;
+  op: 'createEntry' | 'toggleHeart';
+  entryId: string;
+  payload: unknown;
+  queuedAt: string;
+}
+
+async function readJson<T>(key: string, fallback: T): Promise<T> {
+  const raw = await AsyncStorage.getItem(key);
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function byNewest(a: DiaryEntry, b: DiaryEntry) {
+  if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+  return a.createdAt < b.createdAt ? -1 : 1; // 같은 날은 먼저 쓴 글이 위
+}
+
+/**
+ * 오프라인 우선 일기 저장소 (목업).
+ * - 새 글은 로컬(AsyncStorage)에 바로 저장되고 syncState='pending' + outbox에 기록된다.
+ * - 글과 outbox를 multiSet 한 번으로 같이 쓴다.
+ *   TODO(sync): 로컬 DB를 SQLite로 바꾸면 entry insert + outbox insert를 한 트랜잭션으로 묶는다.
+ * - TODO(sync): 네트워크가 원활할 때 outbox를 서버로 flush하고 syncState를 'synced'로 바꾼다.
+ */
+function createLocalFirstDiary() {
+  let heartOverrides: Record<string, MemberId[]> = {};
+
+  async function all(): Promise<DiaryEntry[]> {
+    const local = await readJson<DiaryEntry[]>(KEY_LOCAL_ENTRIES, []);
+    return [...seedEntries, ...local]
+      .map((e) => (heartOverrides[e.id] ? { ...e, heartedBy: heartOverrides[e.id] } : e))
+      .sort(byNewest);
+  }
+
+  return {
+    listEntries: all,
+    async listEntriesByDate(date: string) {
+      return (await all()).filter((e) => e.date === date);
+    },
+    async createEntry(input: NewDiaryEntry) {
+      const now = new Date();
+      const created: DiaryEntry = {
+        id: `local-${now.getTime()}`,
+        date: input.date,
+        authorId: input.authorId,
+        body: input.body,
+        createdAt: now.toISOString(),
+        photoIds: input.photoIds ?? [],
+        heartedBy: [],
+        syncState: 'pending',
+      };
+      const [local, outbox] = await Promise.all([
+        readJson<DiaryEntry[]>(KEY_LOCAL_ENTRIES, []),
+        readJson<OutboxItem[]>(KEY_OUTBOX, []),
+      ]);
+      const item: OutboxItem = {
+        id: `ob-${now.getTime()}`,
+        op: 'createEntry',
+        entryId: created.id,
+        payload: created,
+        queuedAt: now.toISOString(),
+      };
+      await AsyncStorage.multiSet([
+        [KEY_LOCAL_ENTRIES, JSON.stringify([...local, created])],
+        [KEY_OUTBOX, JSON.stringify([...outbox, item])],
+      ]);
+      return created;
+    },
+    async toggleHeart(entryId: string, memberId: MemberId) {
+      const target = (await all()).find((e) => e.id === entryId);
+      if (!target) throw new Error(`entry not found: ${entryId}`);
+      const has = target.heartedBy.includes(memberId);
+      const next = has ? target.heartedBy.filter((m) => m !== memberId) : [...target.heartedBy, memberId];
+      heartOverrides = { ...heartOverrides, [entryId]: next };
+      // TODO(sync): 하트도 outbox에 넣어 서버와 동기화
+      return { ...target, heartedBy: next };
+    },
+  };
+}
+
+function createSettingsStore(): SettingsStore {
+  return {
+    async getAlbumTheme() {
+      const v = await AsyncStorage.getItem(KEY_ALBUM_THEME);
+      return v === 'polaroid' || v === 'film' || v === 'grid' ? (v as AlbumTheme) : 'grid';
+    },
+    async setAlbumTheme(theme) {
+      await AsyncStorage.setItem(KEY_ALBUM_THEME, theme);
+    },
+  };
+}
+
+export function createMockRepositories(): Repositories {
+  return {
+    couple: { getCouple: async () => couple },
+    diary: createLocalFirstDiary(),
+    photos: {
+      listPhotos: async () => seedPhotos,
+      getPhoto: async (id) => seedPhotos.find((p) => p.id === id),
+      async pickRandomMemory(excludeId) {
+        // 네컷은 따로 모아 보므로 랜덤 추억에서는 일반 사진만
+        const candidates = seedPhotos.filter((p) => p.kind === 'photo' && p.id !== excludeId);
+        if (candidates.length === 0) return undefined;
+        return candidates[Math.floor(Math.random() * candidates.length)];
+      },
+    },
+    schedule: { listEvents: async () => seedEvents },
+    wishlist: { listItems: async () => seedWishes },
+    settings: createSettingsStore(),
+  };
+}

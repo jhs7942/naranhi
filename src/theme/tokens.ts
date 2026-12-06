@@ -1,0 +1,93 @@
+import { Platform, type TextStyle, type ViewStyle } from 'react-native';
+
+/** 피그마 '나란히 커플 다이어리' 기준 색상. docs/figma-notes.md 참고. */
+export const colors = {
+  ink: '#191a18',
+  text2: '#5a5c57',
+  gray: '#7b7d77',
+  muted: '#999991',
+  handInk: '#3a3834',
+  white: '#ffffff',
+  surface: '#f4f4f1',
+  surfaceAlt: '#e9e9e5',
+  albumBg: '#f3f2ee',
+  photoBg: '#dcdad4',
+  border: '#e7e7e2',
+  dashed: '#d6d4cc',
+  paper: '#f7f6f2',
+  red: '#e5484d',
+  redSoft: '#fdeded',
+  seo: { bg: '#faeedd', fg: '#c9741f' },
+  do: { bg: '#e6ecf8', fg: '#3e63b8' },
+  notebook: {
+    page: '#fbf8f1',
+    pageBack: '#f1ece0',
+    pageBack2: '#e8e2d4',
+    rule: '#e6dfcf',
+    divider: '#d9d1bf',
+    track: '#d9d6ce',
+    buttonBorder: '#dad7cf',
+  },
+  film: {
+    strip: '#161614',
+    frame: '#2a2a27',
+    frameEmpty: '#22221f',
+    sprocket: '#ecebe6',
+    label: '#d9a441',
+    stamp: '#ff8a2b',
+  },
+} as const;
+
+/** expo-google-fonts 패키지에서 로드하는 폰트 이름. 피그마 폰트와 같은 서체라 대체 폰트 없음. */
+export const fonts = {
+  regular: 'NotoSansKR_400Regular',
+  medium: 'NotoSansKR_500Medium',
+  bold: 'NotoSansKR_700Bold',
+  batang: 'GowunBatang_400Regular',
+  batangBold: 'GowunBatang_700Bold',
+  /** 피그마 'Nanum Pen' = Google Fonts 'Nanum Pen Script' */
+  pen: 'NanumPenScript_400Regular',
+  mono: 'IBMPlexMono_400Regular',
+  monoMedium: 'IBMPlexMono_500Medium',
+  monoSemiBold: 'IBMPlexMono_600SemiBold',
+} as const;
+
+export function text(
+  family: keyof typeof fonts,
+  size: number,
+  lineHeight?: number,
+  color: string = colors.ink,
+  extra?: TextStyle,
+): TextStyle {
+  return {
+    fontFamily: fonts[family],
+    fontSize: size,
+    ...(lineHeight ? { lineHeight } : null),
+    color,
+    // Android 폰트 상하 여백 제거 (피그마 line-height와 맞추기)
+    ...(Platform.OS === 'android' ? { includeFontPadding: false } : null),
+    ...extra,
+  };
+}
+
+/** 그림자: iOS/Web은 boxShadow, Android는 elevation 보조 */
+export function shadow(css: string, elevation = 4): ViewStyle {
+  return { boxShadow: css, ...(Platform.OS === 'android' ? { elevation } : null) };
+}
+
+export const shadows = {
+  card: shadow('0px 8px 10px rgba(41,36,31,0.16), 0px 1px 1px rgba(41,36,31,0.06)', 6),
+  fab: shadow('0px 6px 18px rgba(0,0,0,0.22)', 8),
+  polaroid: shadow('0px 4px 10px rgba(40,36,30,0.10)', 3),
+  fourCut: shadow('0px 4px 10px rgba(40,36,30,0.12)', 3),
+  popover: shadow('0px 6px 18px rgba(0,0,0,0.22)', 8),
+  film: shadow('0px 2px 6px rgba(0,0,0,0.12)', 2),
+  paper: shadow('0px 2px 6px rgba(40,36,30,0.10)', 2),
+} as const;
+
+export const layout = {
+  /** 피그마 화면 폭 */
+  designWidth: 390,
+  screenPadding: 20,
+  tabBarHeight: 58,
+} as const;

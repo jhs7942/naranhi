@@ -1,0 +1,83 @@
+import type { DateKey } from '@/data/types';
+import { MOCK_TODAY } from '@/data/mock/seed';
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+
+/**
+ * 앱 기준 '오늘'. 목업 단계에선 피그마와 같은 2026-12-03으로 고정한다.
+ * TODO: 실제 데이터 연결 시 new Date() 기반으로 바꾼다.
+ */
+export function today(): DateKey {
+  return MOCK_TODAY;
+}
+
+export function parse(key: DateKey): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function toKey(date: Date): DateKey {
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${m}-${d}`;
+}
+
+export function addDays(key: DateKey, days: number): DateKey {
+  const d = parse(key);
+  d.setDate(d.getDate() + days);
+  return toKey(d);
+}
+
+/** b - a (일) */
+export function diffDays(a: DateKey, b: DateKey): number {
+  return Math.round((parse(b).getTime() - parse(a).getTime()) / 86_400_000);
+}
+
+/** 사귄 지 N일째 (시작일 = 1일째) */
+export function dayCount(startDate: DateKey, date: DateKey): number {
+  return diffDays(startDate, date) + 1;
+}
+
+export function weekday(key: DateKey): string {
+  return WEEKDAYS[parse(key).getDay()];
+}
+
+export function isSunday(key: DateKey): boolean {
+  return parse(key).getDay() === 0;
+}
+
+export const fmt = {
+  /** 12월 3일 목요일 */
+  longDay: (k: DateKey) => `${parse(k).getMonth() + 1}월 ${parse(k).getDate()}일 ${weekday(k)}요일`,
+  /** 12월 5일 토 */
+  monthDayW: (k: DateKey) => `${parse(k).getMonth() + 1}월 ${parse(k).getDate()}일 ${weekday(k)}`,
+  /** 2026년 12월 */
+  yearMonth: (k: DateKey) => `${parse(k).getFullYear()}년 ${parse(k).getMonth() + 1}월`,
+  /** 12.5 */
+  dotMonthDay: (k: DateKey) => `${parse(k).getMonth() + 1}.${parse(k).getDate()}`,
+  /** '26.12.02 */
+  filmLabel: (k: DateKey) => `'${k.slice(2, 4)}.${k.slice(5, 7)}.${k.slice(8, 10)}`,
+  /** '26 12 02 */
+  filmStamp: (k: DateKey) => `'${k.slice(2, 4)} ${k.slice(5, 7)} ${k.slice(8, 10)}`,
+  /** 26.12 */
+  roll: (k: DateKey) => `${k.slice(2, 4)}.${k.slice(5, 7)}`,
+  /** 오후 9:40 (한국 시간 기준. TODO: 기기 시간대 설정 반영) */
+  time: (iso: string) => {
+    const d = new Date(new Date(iso).getTime() + 9 * 3_600_000);
+    const h = d.getUTCHours();
+    const ampm = h < 12 ? '오전' : '오후';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${ampm} ${h12}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  },
+};
+
+/** D-2 / D-day / D+1 */
+export function dDay(from: DateKey, to: DateKey): string {
+  const n = diffDays(from, to);
+  if (n === 0) return 'D-day';
+  return n > 0 ? `D-${n}` : `D+${-n}`;
+}
+
+export function monthKey(k: DateKey): string {
+  return k.slice(0, 7);
+}

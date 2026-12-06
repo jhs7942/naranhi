@@ -1,0 +1,292 @@
+import { Image } from 'expo-image';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { MARKER_COLOR, ScheduleRow } from '@/components/ScheduleRow';
+import { AvatarPair, Fab, Icon, IconButton } from '@/components/ui';
+import { useQuery } from '@/data/DataProvider';
+import type { DateKey, DiaryEntry, Member, Photo, ScheduleEvent } from '@/data/types';
+import { dayCount, dDay, fmt, isSunday, parse, today, toKey } from '@/lib/date';
+import { colors, text } from '@/theme/tokens';
+
+const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+
+export default function ScheduleScreen() {
+  // ?date=YYYY-MM-DD : 날짜 선택 화면(84:2) 바로 보기
+  const params = useLocalSearchParams<{ date?: string }>();
+  const now = today();
+  const [cursor, setCursor] = useState(() => {
+    const d = parse(params.date ?? now);
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+  const [selected, setSelected] = useState<DateKey | null>(params.date ?? null);
+
+  const { data } = useQuery(async (r) => {
+    const [couple, events, entries, photos] = await Promise.all([
+      r.couple.getCouple(),
+      r.schedule.listEvents(),
+      r.diary.listEntries(),
+      r.photos.listPhotos(),
+    ]);
+    return { couple, events, entries, photos };
+  });
+
+  const cells = useMemo(() => monthCells(cursor), [cursor]);
+  const firstPhotoByDate = useMemo(() => {
+    const m = new Map<DateKey, Photo>();
+    data?.photos.forEach((p) => {
+      if (p.kind === 'photo' && !m.has(p.takenOn)) m.set(p.takenOn, p);
+    });
+    return m;
+  }, [data]);
+
+  if (!data) return <SafeAreaView edges={['top']} style={styles.screen} />;
+  const { couple, events, entries } = data;
+  const nextMeet = events.find((e) => e.kind === 'meet' && e.date >= now);
+  const shiftMonth = (delta: number) => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + delta, 1));
+
+  return (
+    <SafeAreaView edges={['top']} style={styles.screen}>
+      <View style={styles.header}>
+        <Text style={text('bold', 28, 39.2, colors.ink, { letterSpacing: -0.56 })}>일정</Text>
+        {nextMeet ? (
+          <Pressable accessibilityRole="button" onPress={() => setSelected(nextMeet.date)} style={styles.meet}>
+            <Text style={text('regular', 12.5, 17.5, colors.gray)}>다음 만남</Text>
+            <Text style={text('bold', 17, 23.8)}>{dDay(now, nextMeet.date)}</Text>
+            <Text style={text('regular', 13, 18.2, colors.text2)}>{fmt.monthDayW(nextMeet.date)}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 88 }}>
+        <View style={styles.monthRow}>
+          <Text style={[text('bold', 17, 23.8), { flex: 1 }]}>{fmt.yearMonth(toKey(cursor))}</Text>
+          {selected ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setSelected(null);
+                const d = parse(now);
+                setCursor(new Date(d.getFullYear(), d.getMonth(), 1));
+              }}
+              style={styles.todayPill}>
+              <Text style={text('medium', 13.5, 18.9, colors.text2)}>오늘</Text>
+            </Pressable>
+          ) : null}
+          <IconButton icon="chevronLeft20" size={20} label="이전 달" onPress={() => shiftMonth(-1)} />
+          <IconButton icon="chevronRight20" size={20} label="다음 달" onPress={() => shiftMonth(1)} />
+        </View>
+
+        <View style={styles.weekRow}>
+          {WEEK.map((w, i) => (
+            <Text key={w} style={[text('regular', 12, 16.8, i === 0 ? colors.red : colors.gray, { textAlign: 'center' }), styles.col]}>
+              {w}
+            </Text>
+          ))}
+        </View>
+
+        <View style={styles.grid}>
+          {cells.map((key, i) =>
+            key ? (
+              <DayCell
+                key={key}
+                date={key}
+                isToday={key === now}
+                isSelected={key === selected}
+                somethingSelected={!!selected && selected !== now}
+                photo={firstPhotoByDate.get(key)}
+                event={events.find((e) => e.date === key)}
+                onPress={() => setSelected((s) => (s === key ? null : key))}
+              />
+            ) : (
+              <View key={`blank-${i}`} style={styles.cell} />
+            ),
+          )}
+        </View>
+
+        {selected ? (
+          <DayDetail
+            date={selected}
+            dayNo={dayCount(couple.startDate, selected)}
+            today={now}
+            events={events.filter((e) => e.date === selected)}
+            entries={entries.filter((e) => e.date === selected)}
+            photo={firstPhotoByDate.get(selected)}
+            members={couple.members}
+          />
+        ) : (
+          <Upcoming events={events.filter((e) => e.date > now)} today={now} />
+        )}
+      </ScrollView>
+
+      <Fab
+        icon="plus"
+        iconSize={26}
+        label={`${fmt.monthDayW(selected ?? now).replace(/ .$/, '')}에 일정 추가`}
+        onPress={() => {
+          // TODO: 일정 추가 화면 (피그마 미정)
+        }}
+      />
+    </SafeAreaView>
+  );
+}
+
+function monthCells(first: Date): (DateKey | null)[] {
+  const lead = first.getDay();
+  const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const cells: (DateKey | null)[] = Array(lead).fill(null);
+  for (let d = 1; d <= days; d++) cells.push(toKey(new Date(first.getFullYear(), first.getMonth(), d)));
+  return cells;
+}
+
+function DayCell({
+  date,
+  isToday,
+  isSelected,
+  somethingSelected,
+  photo,
+  event,
+  onPress,
+}: {
+  date: DateKey;
+  isToday: boolean;
+  isSelected: boolean;
+  somethingSelected: boolean;
+  photo?: Photo;
+  event?: ScheduleEvent;
+  onPress: () => void;
+}) {
+  const day = parse(date).getDate();
+  // 오늘: 기본은 검정 칸, 다른 날을 고른 동안엔 테두리만
+  const todayFilled = isToday && !somethingSelected;
+  const todayRing = isToday && somethingSelected;
+  const numColor = photo || todayFilled ? colors.white : isSunday(date) ? colors.red : colors.ink;
+  const bold = !!photo || isToday;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${fmt.longDay(date)}`}
+      accessibilityState={{ selected: isSelected }}
+      onPress={onPress}
+      style={styles.cell}>
+      <View
+        style={[
+          styles.dayBox,
+          todayFilled && { backgroundColor: colors.ink },
+          (todayRing || (isSelected && !isToday)) && styles.ring,
+        ]}>
+        {photo ? (
+          <View style={[StyleSheet.absoluteFill, { borderRadius: isSelected ? 9 : 11, overflow: 'hidden', margin: isSelected ? 2 : 0 }]}>
+            <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.22)' }]} />
+          </View>
+        ) : null}
+        <Text style={text(bold ? 'bold' : 'regular', 16, 22.4, numColor)}>{day}</Text>
+      </View>
+      <View style={styles.markerSlot}>{event ? <View style={[styles.marker, { backgroundColor: MARKER_COLOR[event.kind] }]} /> : null}</View>
+    </Pressable>
+  );
+}
+
+function Upcoming({ events, today: now }: { events: ScheduleEvent[]; today: DateKey }) {
+  return (
+    <View style={{ paddingTop: 18, paddingHorizontal: 4 }}>
+      <Text style={text('bold', 13, 18.2, colors.gray)}>다가오는 일정</Text>
+      <View style={{ paddingTop: 6 }}>
+        {events.map((e, i) => (
+          <ScheduleRow key={e.id} event={e} today={now} divider={i > 0} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function DayDetail({
+  date,
+  dayNo,
+  today: now,
+  events,
+  entries,
+  photo,
+  members,
+}: {
+  date: DateKey;
+  dayNo: number;
+  today: DateKey;
+  events: ScheduleEvent[];
+  entries: DiaryEntry[];
+  photo?: Photo;
+  members: readonly Member[];
+}) {
+  const firstText = entries.find((e) => e.body)?.body;
+  return (
+    <View style={styles.detail}>
+      <View style={styles.detailHead}>
+        <Text style={text('bold', 17, 23.8)}>{fmt.longDay(date)}</Text>
+        <Text style={text('regular', 13, 18.2, colors.text2)}>
+          {dDay(now, date)} · {dayNo}일째
+        </Text>
+      </View>
+      {events.map((e) => (
+        <Pressable key={e.id} accessibilityRole="button" style={styles.eventRow}>
+          <View style={[styles.eventBar, { backgroundColor: MARKER_COLOR[e.kind] }]} />
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={text('medium', 15.5, 21.7)}>{e.title}</Text>
+            <Text style={text('regular', 12.5, 17.5, colors.gray)}>
+              {e.allDay ? '하루 종일' : ''}
+              {e.remindDaysBefore ? ` · 알림 ${e.remindDaysBefore}일 전` : ''}
+            </Text>
+          </View>
+          <Icon name="chevronRight16" size={16} />
+        </Pressable>
+      ))}
+      {entries.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/record/[date]', params: { date } })}
+          style={styles.recordRow}>
+          <View style={styles.recordThumb}>{photo ? <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}</View>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+              <AvatarPair members={members} size={18} overlap={6} ring={1.5} />
+              <Text style={text('regular', 12.5, 17.5, colors.gray)}>이 날의 기록</Text>
+            </View>
+            {firstText ? (
+              <Text numberOfLines={1} style={text('batang', 15, 22.5)}>
+                {firstText}
+              </Text>
+            ) : null}
+          </View>
+          <Icon name="chevronRight16" size={16} />
+        </Pressable>
+      ) : null}
+      {events.length === 0 && entries.length === 0 ? (
+        <Text style={[text('regular', 13, 20, colors.gray), { paddingVertical: 16, paddingHorizontal: 4 }]}>이 날은 아직 비어 있어요.</Text>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.white },
+  header: { height: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, paddingLeft: 20, paddingRight: 8, paddingBottom: 8 },
+  meet: { flexDirection: 'row', alignItems: 'baseline', gap: 6, paddingHorizontal: 8, minHeight: 44, paddingTop: 4, borderRadius: 12 },
+  monthRow: { height: 44, flexDirection: 'row', alignItems: 'center', paddingLeft: 6 },
+  todayPill: { height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.surface, justifyContent: 'center', marginRight: 4 },
+  weekRow: { flexDirection: 'row', paddingVertical: 6 },
+  col: { width: `${100 / 7}%` },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  cell: { width: `${100 / 7}%`, height: 52, alignItems: 'center', paddingTop: 3 },
+  dayBox: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  ring: { boxShadow: `inset 0px 0px 0px 1.5px ${colors.ink}` },
+  markerSlot: { height: 10, paddingTop: 2, justifyContent: 'center' },
+  marker: { width: 10, height: 3, borderRadius: 2 },
+  detail: { marginTop: 8, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.border },
+  detailHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 4 },
+  eventRow: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, paddingTop: 6, paddingHorizontal: 4 },
+  eventBar: { width: 4, height: 34, borderRadius: 2 },
+  recordRow: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 64, paddingHorizontal: 4 },
+  recordThumb: { width: 44, height: 44, borderRadius: 9, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+});
