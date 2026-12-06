@@ -1,4 +1,4 @@
-﻿import type { Couple, DiaryEntry, MemberId, Photo, ScheduleEvent, WishItem } from '../types';
+import type { Couple, DiaryEntry, MemberId, Photo, ScheduleEvent, WishItem } from '../types';
 
 /**
  * 피그마 목업과 같은 데이터. 오늘 = 2026-12-03(목), 629일째.

@@ -1,4 +1,4 @@
-﻿import type { ImageSource } from 'expo-image';
+import type { ImageSource } from 'expo-image';
 
 /** require() 결과(number) 또는 { uri } */
 export type PhotoSource = number | ImageSource;

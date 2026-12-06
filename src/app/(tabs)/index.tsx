@@ -30,16 +30,24 @@ export default function HomeScreen() {
     return { couple, events, entries, photos };
   });
 
-  const [memory, setMemory] = useState<Photo | undefined | null>(null);
+  // 검증용 ?demo=empty|portrait|landscape 는 렌더 중에 계산, 평소엔 무작위 추억을 비동기로 고른다
+  const isDemo = demo === 'empty' || demo === 'portrait' || demo === 'landscape';
+  const demoMemory = useMemo(() => {
+    if (!data || !isDemo || demo === 'empty') return undefined;
+    const fits = (p: Photo) => (demo === 'portrait' ? p.height > p.width : p.width > p.height);
+    return data.photos.find((p) => p.kind === 'photo' && fits(p));
+  }, [data, demo, isDemo]);
+
+  const [randomMemory, setMemory] = useState<Photo | undefined | null>(null);
   useEffect(() => {
-    if (!data) return;
-    if (demo === 'empty') return setMemory(undefined);
-    if (demo === 'portrait' || demo === 'landscape') {
-      const fits = (p: Photo) => (demo === 'portrait' ? p.height > p.width : p.width > p.height);
-      return setMemory(data.photos.find((p) => p.kind === 'photo' && fits(p)));
-    }
-    repos.photos.pickRandomMemory().then(setMemory);
-  }, [data, demo, repos]);
+    if (!data || isDemo) return;
+    let alive = true;
+    repos.photos.pickRandomMemory().then((p) => alive && setMemory(p));
+    return () => {
+      alive = false;
+    };
+  }, [data, isDemo, repos]);
+  const memory = isDemo ? (data ? demoMemory : null) : randomMemory;
 
   const [showEgg, setShowEgg] = useState(false);
 

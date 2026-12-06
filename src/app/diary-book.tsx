@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -43,9 +43,10 @@ export default function DiaryBookScreen() {
   const [index, setIndex] = useState(initialIndex);
   // 가로 FlatList 항목은 세로로 늘어나지 않으므로 영역 높이를 재서 넘긴다
   const [pageHeight, setPageHeight] = useState(0);
-  const onViewable = useRef(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
+  // FlatList는 onViewableItemsChanged가 바뀌면 안 되므로 고정된 콜백을 쓴다
+  const onViewable = useCallback(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
     if (viewableItems[0]?.index != null) setIndex(viewableItems[0].index);
-  }).current;
+  }, []);
 
   const go = (delta: number) => {
     const next = Math.min(pages.length - 1, Math.max(0, index + delta));
