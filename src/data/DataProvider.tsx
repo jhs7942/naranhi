@@ -1,12 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { useAuth } from '@/auth/AuthProvider';
+import { supabase } from '@/lib/supabase';
 import { createMockRepositories } from './mock/mockRepositories';
 import type { Repositories } from './repositories';
+import { createSupabaseRepositories } from './supabase/supabaseRepositories';
 
 const RepositoriesContext = createContext<Repositories | null>(null);
 
+/** 로그인돼 있으면 Supabase 저장소를, 아니면(설정 없음) 목업 저장소를 쓴다 */
 export function DataProvider({ children, repositories }: { children: ReactNode; repositories?: Repositories }) {
-  const value = useMemo(() => repositories ?? createMockRepositories(), [repositories]);
+  const { userId } = useAuth();
+  const value = useMemo(() => {
+    if (repositories) return repositories;
+    return supabase && userId ? createSupabaseRepositories(supabase, userId) : createMockRepositories();
+  }, [repositories, userId]);
   return <RepositoriesContext.Provider value={value}>{children}</RepositoriesContext.Provider>;
 }
 

@@ -125,6 +125,7 @@ export default function DiaryBookScreen() {
 
 function PaperPage({ page, pageNo, couple, photos }: { page: Page; pageNo: number; couple: Couple; photos: Photo[] }) {
   const d = parse(page.date);
+  const dayNo = dayCount(couple.startDate, page.date);
   return (
     <View style={styles.pageWrap}>
       <View style={[styles.sheet, styles.back3, shadows.paper]} />
@@ -138,7 +139,8 @@ function PaperPage({ page, pageNo, couple, photos }: { page: Page; pageNo: numbe
               {d.getMonth() + 1}월 {d.getDate()}일
             </Text>
             <Text style={[text('regular', 12, 16.8, colors.gray), { paddingTop: 2 }]}>
-              {weekday(page.date)}요일 · {dayCount(couple.startDate, page.date)}일째
+              {weekday(page.date)}요일
+              {dayNo === undefined ? null : ` · ${dayNo}일째`}
             </Text>
           </View>
           {page.entries.map((e, i) => {

@@ -29,6 +29,8 @@ export default function RecordDetailScreen() {
     setData({ ...data, entries: entries.map((e) => (e.id === updated.id ? updated : e)) });
   };
 
+  const dayNo = dayCount(couple.startDate, date);
+
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
@@ -37,7 +39,7 @@ export default function RecordDetailScreen() {
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="일기장으로 보기" onPress={() => router.push({ pathname: '/diary-book', params: { date } })}>
           <Text style={text('bold', 16.5, 19.8, colors.ink, { textAlign: 'center' })}>{fmt.longDay(date)}</Text>
-          <Text style={text('regular', 12, 14.4, colors.gray, { textAlign: 'center' })}>{dayCount(couple.startDate, date)}일째</Text>
+          {dayNo === undefined ? null : <Text style={text('regular', 12, 14.4, colors.gray, { textAlign: 'center' })}>{dayNo}일째</Text>}
         </Pressable>
         <View style={styles.side} />
       </View>
@@ -60,10 +62,11 @@ export default function RecordDetailScreen() {
 
 function Article({ entry, couple, photo, first, onToggleHeart }: { entry: DiaryEntry; couple: Couple; photo?: Photo; first: boolean; onToggleHeart: () => void }) {
   const author = couple.members.find((m) => m.id === entry.authorId)!;
-  const partner = couple.members.find((m) => m.id !== couple.meId)!;
+  // 연결 전에는 상대가 없다
+  const partner = couple.members.find((m) => m.id !== couple.meId);
   const mine = entry.authorId === couple.meId;
   const iHearted = entry.heartedBy.includes(couple.meId);
-  const partnerHearted = mine && entry.heartedBy.includes(partner.id);
+  const partnerHearted = mine && partner !== undefined && entry.heartedBy.includes(partner.id);
 
   return (
     <View style={[styles.article, !first && styles.articleDivider]}>
@@ -85,7 +88,7 @@ function Article({ entry, couple, photo, first, onToggleHeart }: { entry: DiaryE
           partnerHearted ? (
             <View style={styles.heartChip}>
               <Icon name="heartFilled" size={16} />
-              <Text style={text('regular', 13, 18.2, colors.red)}>{partner.name}님의 하트</Text>
+              <Text style={text('regular', 13, 18.2, colors.red)}>{partner?.name}님의 하트</Text>
             </View>
           ) : null
         ) : (

@@ -94,7 +94,7 @@ function createLocalFirstDiary() {
   };
 }
 
-function createSettingsStore(): SettingsStore {
+export function createSettingsStore(): SettingsStore {
   return {
     async getAlbumTheme() {
       const v = await AsyncStorage.getItem(KEY_ALBUM_THEME);
@@ -106,9 +106,9 @@ function createSettingsStore(): SettingsStore {
   };
 }
 
-/** 위시리스트 (목업). 앱을 다시 켜면 seed로 돌아간다. TODO(sync): 로컬 DB + outbox */
-function createWishlist(): WishlistRepository {
-  let items: WishItem[] = seedWishes;
+/** 위시리스트 (메모리). 앱을 다시 켜면 initial로 돌아간다. TODO(sync): 로컬 DB + outbox */
+export function createWishlist(initial: WishItem[] = seedWishes): WishlistRepository {
+  let items: WishItem[] = initial;
   let seq = 0;
   const nextId = (prefix: string) => `${prefix}-local-${Date.now()}-${(seq += 1)}`;
   const update = (wishId: string, fn: (w: WishItem) => WishItem) => {
@@ -146,9 +146,9 @@ function createWishlist(): WishlistRepository {
   };
 }
 
-/** 일정 (목업). 앱을 다시 켜면 seed로 돌아간다 */
-function createSchedule(): ScheduleRepository {
-  let events: ScheduleEvent[] = seedEvents;
+/** 일정 (메모리). 앱을 다시 켜면 initial로 돌아간다 */
+export function createSchedule(initial: ScheduleEvent[] = seedEvents): ScheduleRepository {
+  let events: ScheduleEvent[] = initial;
   return {
     listEvents: async () => events,
     async createEvent(input) {
@@ -161,7 +161,15 @@ function createSchedule(): ScheduleRepository {
 
 export function createMockRepositories(): Repositories {
   return {
-    couple: { getCouple: async () => couple },
+    // 목업: 연결 화면을 눌러 볼 수 있을 만큼만 흉내 낸다
+    couple: {
+      getCouple: async () => couple,
+      setStartDate: async () => {},
+      getInvite: async () => ({ code: 'SY-0315', expiresAt: new Date(Date.now() + 24 * 3_600_000 - 19 * 60_000).toISOString() }),
+      previewInvite: async (code) => (code === 'DH-2503' ? { status: 'ok', inviterName: '도현' } : { status: 'not_found' }),
+      redeemInvite: async (code) => (code === 'DH-2503' ? 'connected' : 'not_found'),
+      cancelInvite: async () => {},
+    },
     diary: createLocalFirstDiary(),
     photos: {
       listPhotos: async () => seedPhotos,

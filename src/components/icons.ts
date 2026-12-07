@@ -4,6 +4,14 @@
  */
 export const icons = {
   bell: require('@/assets/figma/ic-bell.svg'),
+  share: require('@/assets/figma/ic-share.svg'),
+  shareWhite: require('@/assets/figma/ic-share-white.svg'),
+  copy: require('@/assets/figma/ic-copy.svg'),
+  chevronRight18: require('@/assets/figma/ic-chevron-right-18.svg'),
+  calendarEmoji: require('@/assets/figma/ic-calendar-emoji.png'),
+  kakaoBubble: require('@/assets/figma/ic-kakao-bubble.svg'),
+  naver: require('@/assets/figma/ic-naver.svg'),
+  google: require('@/assets/figma/ic-google.svg'),
   settings: require('@/assets/figma/ic-settings.svg'),
   refresh: require('@/assets/figma/ic-refresh.svg'),
   refreshMuted: require('@/assets/figma/ic-refresh-muted.svg'),

@@ -3,6 +3,9 @@ import type {
   Couple,
   DateKey,
   DiaryEntry,
+  Invite,
+  InvitePreview,
+  InviteStatus,
   MemberId,
   NewDiaryEntry,
   NewScheduleEvent,
@@ -19,6 +22,15 @@ import type {
  */
 export interface CoupleRepository {
   getCouple(): Promise<Couple>;
+  /** 처음 만난 날을 정한다 */
+  setStartDate(date: DateKey): Promise<void>;
+  /** 내 초대 코드. 살아 있는 코드가 있으면 그것을, 없으면 새로 만든다. renew면 새 코드로 바꾼다 */
+  getInvite(options?: { renew?: boolean; sentVia?: string }): Promise<Invite>;
+  /** 받은 코드가 쓸 수 있는지, 누가 보낸 것인지 */
+  previewInvite(code: string): Promise<InvitePreview>;
+  /** 받은 코드로 연결한다. 성공하면 'connected' */
+  redeemInvite(code: string): Promise<InviteStatus>;
+  cancelInvite(): Promise<void>;
 }
 
 export interface DiaryRepository {

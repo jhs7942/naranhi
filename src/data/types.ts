@@ -17,9 +17,10 @@ export interface Member {
 
 export interface Couple {
   id: string;
-  members: [Member, Member];
-  /** 처음 만난 날. 이 날이 1일째 */
-  startDate: DateKey;
+  /** 연결 전(혼자인 커플)에는 나 한 명, 연결 뒤에는 두 명. 커플에 먼저 들어온 사람이 앞 */
+  members: Member[];
+  /** 처음 만난 날. 이 날이 1일째. 아직 정하지 않았으면 없다 */
+  startDate?: DateKey;
   /** 앱을 쓰고 있는 사람 */
   meId: MemberId;
 }
@@ -129,3 +130,28 @@ export interface WishSelection {
 }
 
 export type AlbumTheme = 'grid' | 'polaroid' | 'film';
+
+/** 내가 만든 초대 코드 */
+export interface Invite {
+  /** 'AB-1234' */
+  code: string;
+  /** ISO 시각. 만든 뒤 24시간 */
+  expiresAt: string;
+}
+
+export type InviteStatus =
+  | 'ok'
+  | 'connected'
+  | 'not_found'
+  | 'expired'
+  | 'own_code'
+  | 'already_connected'
+  | 'inviter_unavailable'
+  | 'rate_limited'
+  | 'invalid_code';
+
+export interface InvitePreview {
+  status: InviteStatus;
+  /** status가 'ok'일 때 초대한 사람 이름 */
+  inviterName?: string;
+}

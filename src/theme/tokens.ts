@@ -25,6 +25,8 @@ export const colors = {
   doneText: '#9a9b95',
   doneLink: '#8fa3d0',
   red: '#e5484d',
+  green: '#2fa45f',
+  danger: '#cf3a2e',
   redSoft: '#fdeded',
   seo: { bg: '#faeedd', fg: '#c9741f' },
   do: { bg: '#e6ecf8', fg: '#3e63b8' },
@@ -59,6 +61,8 @@ export const fonts = {
   mono: 'IBMPlexMono_400Regular',
   monoMedium: 'IBMPlexMono_500Medium',
   monoSemiBold: 'IBMPlexMono_600SemiBold',
+  /** 초대 코드 (피그마 'Cousine Bold') */
+  code: 'Cousine_700Bold',
 } as const;
 
 export function text(

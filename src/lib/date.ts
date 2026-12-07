@@ -1,14 +1,15 @@
 import type { DateKey } from '@/data/types';
 import { MOCK_TODAY } from '@/data/mock/seed';
+import { supabase } from '@/lib/supabase';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
 
 /**
- * 앱 기준 '오늘'. 목업 단계에선 피그마와 같은 2026-12-03으로 고정한다.
- * TODO: 실제 데이터 연결 시 new Date() 기반으로 바꾼다.
+ * 앱 기준 '오늘'. 목업 모드(Supabase 설정 없음)에서는 피그마와 같은 2026-12-03으로 고정하고,
+ * 실제 데이터를 쓸 때는 기기의 오늘 날짜다.
  */
 export function today(): DateKey {
-  return MOCK_TODAY;
+  return supabase ? toKey(new Date()) : MOCK_TODAY;
 }
 
 export function parse(key: DateKey): Date {
@@ -33,9 +34,9 @@ export function diffDays(a: DateKey, b: DateKey): number {
   return Math.round((parse(b).getTime() - parse(a).getTime()) / 86_400_000);
 }
 
-/** 사귄 지 N일째 (시작일 = 1일째) */
-export function dayCount(startDate: DateKey, date: DateKey): number {
-  return diffDays(startDate, date) + 1;
+/** 사귄 지 N일째 (시작일 = 1일째). 처음 만난 날을 아직 정하지 않았으면 undefined */
+export function dayCount(startDate: DateKey | undefined, date: DateKey): number | undefined {
+  return startDate ? diffDays(startDate, date) + 1 : undefined;
 }
 
 export function weekday(key: DateKey): string {

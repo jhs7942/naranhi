@@ -219,7 +219,7 @@ function DayDetail({
   members,
 }: {
   date: DateKey;
-  dayNo: number;
+  dayNo?: number;
   today: DateKey;
   events: ScheduleEvent[];
   entries: DiaryEntry[];
@@ -232,7 +232,8 @@ function DayDetail({
       <View style={styles.detailHead}>
         <Text style={text('bold', 17, 23.8)}>{fmt.longDay(date)}</Text>
         <Text style={text('regular', 13, 18.2, colors.text2)}>
-          {dDay(now, date)} · {dayNo}일째
+          {dDay(now, date)}
+          {dayNo === undefined ? null : ` · ${dayNo}일째`}
         </Text>
       </View>
       {events.map((e) => (

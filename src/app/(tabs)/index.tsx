@@ -69,7 +69,7 @@ export default function HomeScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
         <View style={{ zIndex: 2 }}>
           <DDaySection
-            count={isEmpty ? 13 : dayCount(couple.startDate, now)}
+            count={dayCount(couple.startDate, now)}
             nextMeet={isEmpty ? undefined : nextMeet}
             today={now}
             onPressMeet={() => setShowEgg((v) => !v)}
@@ -96,11 +96,12 @@ export default function HomeScreen() {
   );
 }
 
-function DDaySection({ count, nextMeet, today: now, onPressMeet }: { count: number; nextMeet?: ScheduleEvent; today: DateKey; onPressMeet: () => void }) {
+function DDaySection({ count, nextMeet, today: now, onPressMeet }: { count?: number; nextMeet?: ScheduleEvent; today: DateKey; onPressMeet: () => void }) {
   return (
     <View style={styles.ddaySection}>
-      <View style={styles.count}>
-        <Text style={text('bold', 54, 54, colors.ink, { letterSpacing: -1.89 })}>{count}</Text>
+      {/* 처음 만난 날을 아직 정하지 않았으면 날수를 보여 주지 않는다 */}
+      <View style={[styles.count, count === undefined && { opacity: 0 }]}>
+        <Text style={text('bold', 54, 54, colors.ink, { letterSpacing: -1.89 })}>{count ?? 0}</Text>
         <Text style={[text('bold', 19, 26.6), { marginLeft: 3, marginBottom: -1 }]}>일째</Text>
       </View>
       <Pressable
@@ -161,7 +162,8 @@ function MemorySection({ photo, couple, onShuffle }: { photo: Photo; couple: Cou
   // 사진 메타데이터의 가로/세로로 레이아웃 선택 (가로 322x242, 세로 322x429)
   const portrait = photo.height > photo.width;
   const photoH = Math.round(photoW * (portrait ? 429 / 322 : 242 / 322));
-  const label = `${dayCount(couple.startDate, photo.takenOn)}일째 · ${parse(photo.takenOn).getMonth() + 1}월 ${parse(photo.takenOn).getDate()}일 ${weekday(photo.takenOn)}`;
+  const dayNo = dayCount(couple.startDate, photo.takenOn);
+  const label = `${dayNo === undefined ? "" : `${dayNo}일째 · `}${parse(photo.takenOn).getMonth() + 1}월 ${parse(photo.takenOn).getDate()}일 ${weekday(photo.takenOn)}`;
 
   return (
     <View style={styles.memorySection}>
