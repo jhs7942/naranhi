@@ -1,10 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, SectionList, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DayRow } from '@/components/EntryRow';
 import { Fab, HeaderBar, Icon, IconButton, TitleTabs } from '@/components/ui';
+import { Wishlist } from '@/components/Wishlist';
 import { useQuery } from '@/data/DataProvider';
 import type { DiaryEntry, Photo } from '@/data/types';
 import { fmt, monthKey } from '@/lib/date';
@@ -19,15 +20,16 @@ const TABS = [
 export default function RecordsScreen() {
   const [tab, setTab] = useState<Tab>('diary');
   const { data, reload } = useQuery(async (r) => {
-    const [couple, entries, photos, wishes] = await Promise.all([
+    const [couple, entries, photos, wishes, events] = await Promise.all([
       r.couple.getCouple(),
       r.diary.listEntries(),
       r.photos.listPhotos(),
       r.wishlist.listItems(),
+      r.schedule.listEvents(),
     ]);
-    return { couple, entries, photos, wishes };
+    return { couple, entries, photos, wishes, events };
   });
-  // 작성기에서 돌아오면 새 글 반영
+  // 작성기·목표 추가에서 돌아오면 새 내용 반영
   useFocusEffect(useCallback(() => reload(), [reload]));
 
   const sections = useMemo(() => (data ? groupByMonth(data.entries, data.photos) : []), [data]);
@@ -63,19 +65,9 @@ export default function RecordsScreen() {
         />
       ) : null}
 
-      {data && tab === 'wish' ? (
-        // 위시리스트는 피그마에 상세 디자인이 없어 기본 목록으로만 둔다
-        <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
-          {data.wishes.map((w) => (
-            <View key={w.id} style={styles.wishRow}>
-              <View style={[styles.check, w.done && { backgroundColor: colors.ink, borderColor: colors.ink }]} />
-              <Text style={text('regular', 15, 21, w.done ? colors.gray : colors.ink, w.done ? { textDecorationLine: 'line-through' } : undefined)}>{w.title}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
+      {data && tab === 'wish' ? <Wishlist wishes={data.wishes} events={data.events} onChanged={reload} /> : null}
 
-      <Fab icon="penWhite" label="기록 쓰기" onPress={() => router.push('/compose')} />
+      {tab === 'diary' ? <Fab icon="penWhite" label="기록 쓰기" onPress={() => router.push('/compose')} /> : null}
     </SafeAreaView>
   );
 }
@@ -109,6 +101,4 @@ function groupByMonth(entries: DiaryEntry[], photos: Photo[]) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   monthHeader: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingTop: 6, paddingBottom: 4, paddingHorizontal: 20, backgroundColor: colors.white },
-  wishRow: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  check: { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: colors.dashed },
 });

@@ -168,9 +168,19 @@ function PolaroidAlbum({ photos }: { photos: Photo[] }) {
               <View key={p.id} style={[styles.polaroid, shadows.polaroid, { width: cardW }]}>
                 <View style={{ width: photoW, height: photoW, backgroundColor: colors.photoBg }}>
                   <Image source={p.source} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  {/* 위시리스트를 이루며 찍은 사진 (128:346) */}
+                  {p.wishId ? (
+                    <View style={styles.wishBadge}>
+                      <Icon name="checkBadge" size={10} />
+                      <Text style={text('bold', 10, 14, colors.white)}>위시</Text>
+                    </View>
+                  ) : null}
                 </View>
                 <View style={styles.polaroidFoot}>
-                  <Text style={text('pen', 16, 16, colors.handInk)}>{fmt.dotMonthDay(p.takenOn)}</Text>
+                  <Text numberOfLines={1} style={[text('pen', 16, 16, colors.handInk), { flexShrink: 1 }]}>
+                    {fmt.dotMonthDay(p.takenOn)}
+                    {p.caption ? ` ${p.caption}` : ''}
+                  </Text>
                   {p.favorite ? <Icon name="starBadge" size={12} tint={colors.muted} /> : null}
                 </View>
               </View>
@@ -345,6 +355,7 @@ const styles = StyleSheet.create({
   countHeader: { height: 51, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 12 },
   polaroidGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 13, paddingHorizontal: 16 },
   polaroid: { backgroundColor: colors.white, borderRadius: 3, padding: 7, paddingBottom: 0 },
+  wishBadge: { position: 'absolute', left: 5, top: 5, flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: 5, paddingRight: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: 'rgba(25,26,24,0.72)' },
   polaroidFoot: { height: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
   filmMonth: { height: 52, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 2 },
   filmDay: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 12, paddingBottom: 8, paddingHorizontal: 20 },

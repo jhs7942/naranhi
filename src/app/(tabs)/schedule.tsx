@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -23,7 +23,7 @@ export default function ScheduleScreen() {
   });
   const [selected, setSelected] = useState<DateKey | null>(params.date ?? null);
 
-  const { data } = useQuery(async (r) => {
+  const { data, reload } = useQuery(async (r) => {
     const [couple, events, entries, photos] = await Promise.all([
       r.couple.getCouple(),
       r.schedule.listEvents(),
@@ -32,6 +32,9 @@ export default function ScheduleScreen() {
     ]);
     return { couple, events, entries, photos };
   });
+
+  // 일정 추가에서 돌아오면 새 일정 반영
+  useFocusEffect(useCallback(() => reload(), [reload]));
 
   const cells = useMemo(() => monthCells(cursor), [cursor]);
   const firstPhotoByDate = useMemo(() => {
@@ -97,7 +100,7 @@ export default function ScheduleScreen() {
                 isSelected={key === selected}
                 somethingSelected={!!selected && selected !== now}
                 photo={firstPhotoByDate.get(key)}
-                event={events.find((e) => e.date === key)}
+                event={events.find((e) => coversDate(e, key))}
                 onPress={() => setSelected((s) => (s === key ? null : key))}
               />
             ) : (
@@ -111,7 +114,7 @@ export default function ScheduleScreen() {
             date={selected}
             dayNo={dayCount(couple.startDate, selected)}
             today={now}
-            events={events.filter((e) => e.date === selected)}
+            events={events.filter((e) => coversDate(e, selected))}
             entries={entries.filter((e) => e.date === selected)}
             photo={firstPhotoByDate.get(selected)}
             members={couple.members}
@@ -125,12 +128,15 @@ export default function ScheduleScreen() {
         icon="plus"
         iconSize={26}
         label={`${fmt.monthDayW(selected ?? now).replace(/ .$/, '')}에 일정 추가`}
-        onPress={() => {
-          // TODO: 일정 추가 화면 (피그마 미정)
-        }}
+        onPress={() => router.push({ pathname: '/schedule-add', params: { date: selected ?? now } })}
       />
     </SafeAreaView>
   );
+}
+
+/** 여러 날 일정은 시작일~종료일 모두에 표시한다 */
+function coversDate(event: ScheduleEvent, date: DateKey) {
+  return event.date <= date && date <= (event.endDate ?? event.date);
 }
 
 function monthCells(first: Date): (DateKey | null)[] {

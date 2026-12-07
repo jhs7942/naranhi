@@ -39,6 +39,10 @@ export interface Photo {
   /** 별표(즐겨찾기) */
   favorite?: boolean;
   fourCutLayout?: FourCutLayout;
+  /** 위시리스트를 이루며 찍은 사진이면 그 위시 id. 사진첩에 '위시' 배지로 표시 */
+  wishId?: string;
+  /** 폴라로이드 날짜 옆 손글씨 메모 (예: '붕어빵 집') */
+  caption?: string;
 }
 
 export type SyncState = 'synced' | 'pending';
@@ -72,6 +76,26 @@ export interface ScheduleEvent {
   kind: ScheduleKind;
   allDay: boolean;
   remindDaysBefore?: number;
+  /** 여러 날 일정의 마지막 날. 없으면 하루짜리 */
+  endDate?: DateKey;
+  /** 위시리스트에서 고른 일정이면 그 위시 id */
+  wishId?: string;
+}
+
+export interface NewScheduleEvent {
+  title: string;
+  date: DateKey;
+  endDate?: DateKey;
+  kind: ScheduleKind;
+  wishId?: string;
+}
+
+export interface WishSubGoal {
+  id: string;
+  title: string;
+  done: boolean;
+  /** 참고 링크 (선택) */
+  link?: string;
 }
 
 export interface WishItem {
@@ -79,6 +103,29 @@ export interface WishItem {
   title: string;
   done: boolean;
   addedBy: MemberId;
+  /** 참고 링크 (선택) */
+  link?: string;
+  subGoals: WishSubGoal[];
+}
+
+export interface WishSubGoalInput {
+  title: string;
+  link?: string;
+}
+
+/** 목표 추가 화면 저장 값. wishId가 있으면 그 위시를 고치고 하위 목표를 덧붙인다 */
+export interface WishGoalInput {
+  wishId?: string;
+  title: string;
+  link?: string;
+  addedBy: MemberId;
+  newSubGoals: WishSubGoalInput[];
+}
+
+/** 편집 모드에서 고른 삭제 대상 */
+export interface WishSelection {
+  wishIds: string[];
+  subGoals: { wishId: string; subGoalId: string }[];
 }
 
 export type AlbumTheme = 'grid' | 'polaroid' | 'film';

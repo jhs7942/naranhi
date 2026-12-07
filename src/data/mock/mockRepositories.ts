@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { Repositories, SettingsStore } from '../repositories';
-import type { AlbumTheme, DiaryEntry, MemberId, NewDiaryEntry } from '../types';
+import type { Repositories, ScheduleRepository, SettingsStore, WishlistRepository } from '../repositories';
+import type { AlbumTheme, DiaryEntry, MemberId, NewDiaryEntry, ScheduleEvent, WishItem } from '../types';
 import { couple, seedEntries, seedEvents, seedPhotos, seedWishes } from './seed';
 
 const KEY_LOCAL_ENTRIES = 'naranhi/diary/localEntries';
@@ -106,6 +106,59 @@ function createSettingsStore(): SettingsStore {
   };
 }
 
+/** 위시리스트 (목업). 앱을 다시 켜면 seed로 돌아간다. TODO(sync): 로컬 DB + outbox */
+function createWishlist(): WishlistRepository {
+  let items: WishItem[] = seedWishes;
+  let seq = 0;
+  const nextId = (prefix: string) => `${prefix}-local-${Date.now()}-${(seq += 1)}`;
+  const update = (wishId: string, fn: (w: WishItem) => WishItem) => {
+    items = items.map((w) => (w.id === wishId ? fn(w) : w));
+  };
+
+  return {
+    listItems: async () => items,
+    async toggleItem(wishId) {
+      update(wishId, (w) => ({ ...w, done: !w.done }));
+    },
+    async toggleSubGoal(wishId, subGoalId) {
+      update(wishId, (w) => ({ ...w, subGoals: w.subGoals.map((s) => (s.id === subGoalId ? { ...s, done: !s.done } : s)) }));
+    },
+    async saveGoal(input) {
+      const added = input.newSubGoals.map((s) => ({ id: nextId('sg'), title: s.title, done: false, link: s.link }));
+      if (input.wishId) {
+        update(input.wishId, (w) => ({ ...w, title: input.title, link: input.link, subGoals: [...w.subGoals, ...added] }));
+        const saved = items.find((w) => w.id === input.wishId);
+        if (!saved) throw new Error(`wish not found: ${input.wishId}`);
+        return saved;
+      }
+      const created: WishItem = { id: nextId('w'), title: input.title, link: input.link, done: false, addedBy: input.addedBy, subGoals: added };
+      // 새 위시는 '하고 싶은 것' 맨 위에
+      items = [created, ...items];
+      return created;
+    },
+    async remove(selection) {
+      const wishIds = new Set(selection.wishIds);
+      const subIds = new Set(selection.subGoals.map((s) => `${s.wishId}/${s.subGoalId}`));
+      items = items
+        .filter((w) => !wishIds.has(w.id))
+        .map((w) => ({ ...w, subGoals: w.subGoals.filter((s) => !subIds.has(`${w.id}/${s.id}`)) }));
+    },
+  };
+}
+
+/** 일정 (목업). 앱을 다시 켜면 seed로 돌아간다 */
+function createSchedule(): ScheduleRepository {
+  let events: ScheduleEvent[] = seedEvents;
+  return {
+    listEvents: async () => events,
+    async createEvent(input) {
+      const created: ScheduleEvent = { id: `ev-local-${Date.now()}`, allDay: true, ...input };
+      events = [...events, created].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      return created;
+    },
+  };
+}
+
 export function createMockRepositories(): Repositories {
   return {
     couple: { getCouple: async () => couple },
@@ -120,8 +173,8 @@ export function createMockRepositories(): Repositories {
         return candidates[Math.floor(Math.random() * candidates.length)];
       },
     },
-    schedule: { listEvents: async () => seedEvents },
-    wishlist: { listItems: async () => seedWishes },
+    schedule: createSchedule(),
+    wishlist: createWishlist(),
     settings: createSettingsStore(),
   };
 }

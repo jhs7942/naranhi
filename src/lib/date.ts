@@ -55,6 +55,13 @@ export const fmt = {
   yearMonth: (k: DateKey) => `${parse(k).getFullYear()}년 ${parse(k).getMonth() + 1}월`,
   /** 12.5 */
   dotMonthDay: (k: DateKey) => `${parse(k).getMonth() + 1}.${parse(k).getDate()}`,
+  /** 12.12–13 (같은 달) / 12.31–1.1 / 하루면 12.12 */
+  dotRange: (a: DateKey, b?: DateKey) => {
+    const start = `${parse(a).getMonth() + 1}.${parse(a).getDate()}`;
+    if (!b || b === a) return start;
+    const sameMonth = parse(a).getMonth() === parse(b).getMonth() && parse(a).getFullYear() === parse(b).getFullYear();
+    return `${start}–${sameMonth ? parse(b).getDate() : `${parse(b).getMonth() + 1}.${parse(b).getDate()}`}`;
+  },
   /** '26.12.02 */
   filmLabel: (k: DateKey) => `'${k.slice(2, 4)}.${k.slice(5, 7)}.${k.slice(8, 10)}`,
   /** '26 12 02 */

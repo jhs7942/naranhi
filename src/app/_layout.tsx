@@ -14,6 +14,12 @@ import { colors } from '@/theme/tokens';
 
 SplashScreen.preventAutoHideAsync();
 
+const sheetOptions = {
+  presentation: 'transparentModal',
+  animation: 'slide_from_bottom',
+  contentStyle: { backgroundColor: 'transparent' },
+} as const;
+
 export default function RootLayout() {
   const [loaded, error] = useFonts({
     NotoSansKR_400Regular,
@@ -42,6 +48,9 @@ export default function RootLayout() {
           <Stack.Screen name="compose" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
           <Stack.Screen name="record/[date]" />
           <Stack.Screen name="diary-book" />
+          {/* 바텀시트: 아래 화면이 어둡게 비쳐 보이도록 투명 모달로 띄운다 */}
+          <Stack.Screen name="wish-goal" options={sheetOptions} />
+          <Stack.Screen name="schedule-add" options={sheetOptions} />
         </Stack>
       </DataProvider>
     </SafeAreaProvider>

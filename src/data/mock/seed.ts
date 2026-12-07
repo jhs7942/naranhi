@@ -47,12 +47,18 @@ function photos(takenOn: string, count: number, opts: Partial<Photo> = {}): Phot
 }
 
 // 세로 사진 1장(홈 58:2), 가로 사진 1장(홈 36:2)은 피그마 일러스트 사용
-const cityPortrait = photo('2026-12-02', { source: img.city, width: 960, height: 1280 });
+const cityPortrait = photo('2026-12-02', { source: img.city, width: 960, height: 1280, wishId: 'w-8', caption: '붕어빵 집' });
 const winterLandscape = photo('2026-11-08', { source: img.trees, width: 1480, height: 1000 });
 
 const byDate: Record<string, Photo[]> = {
   '2026-12-02': [cityPortrait],
-  '2026-11-29': [...photos('2026-11-29', 6), photo('2026-11-29', { favorite: true }), photo('2026-11-29')],
+  '2026-11-29': [
+    ...photos('2026-11-29', 4),
+    photo('2026-11-29', { wishId: 'w-9', caption: '성수 전시' }),
+    photo('2026-11-29'),
+    photo('2026-11-29', { favorite: true }),
+    photo('2026-11-29'),
+  ],
   '2026-11-22': photos('2026-11-22', 1),
   '2026-11-21': photos('2026-11-21', 1),
   '2026-11-15': [
@@ -135,14 +141,46 @@ export const seedEntries: DiaryEntry[] = [
 
 export const seedEvents: ScheduleEvent[] = [
   { id: 'ev-1', date: '2026-12-02', title: '현승이랑 밥먹그러가기', kind: 'normal', allDay: true, remindDaysBefore: 3 },
-  { id: 'ev-2', date: '2026-12-05', title: '붕어빵 먹으러 가기', kind: 'meet', allDay: true },
+  { id: 'ev-2', date: '2026-12-05', title: '붕어빵 먹으러 가기', kind: 'meet', allDay: true, wishId: 'w-3' },
   { id: 'ev-3', date: '2026-12-11', title: '도현 회사 송년회', kind: 'normal', allDay: true },
+  { id: 'ev-6', date: '2026-12-12', endDate: '2026-12-13', title: '기차 타고 강릉 바다 보러 가기', kind: 'meet', allDay: true, wishId: 'w-2' },
   { id: 'ev-4', date: '2026-12-19', title: '전시 보러 가기', kind: 'meet', allDay: true },
   { id: 'ev-5', date: '2026-12-25', title: '크리스마스', kind: 'anniversary', allDay: true },
 ];
 
+/** 위시리스트 (126:2, 131:119). 12개 중 5개 이룸 */
 export const seedWishes: WishItem[] = [
-  { id: 'w-1', title: '제주도 한 달 살기', done: false, addedBy: 'seo' },
-  { id: 'w-2', title: '같이 김장하기', done: false, addedBy: 'do' },
-  { id: 'w-3', title: '속초 바다 보기', done: true, addedBy: 'seo' },
+  { id: 'w-1', title: '필름카메라로 서로 찍어주기', done: false, addedBy: 'do', subGoals: [] },
+  {
+    id: 'w-2',
+    title: '기차 타고 강릉 바다 보러 가기',
+    done: false,
+    addedBy: 'do',
+    subGoals: [
+      { id: 'w-2-1', title: '기차표 예매하기', done: true, link: 'https://www.korail.com' },
+      { id: 'w-2-2', title: '바다 앞 숙소 정하기', done: true, link: 'https://map.naver.com/p/search/강릉 숙소' },
+      { id: 'w-2-3', title: '바다 보면서 커피 마시기', done: false },
+      { id: 'w-2-4', title: '바다 보이는 카페 찾아두기', done: false, link: 'https://map.naver.com/p/search/강릉 카페' },
+    ],
+  },
+  { id: 'w-3', title: '그 붕어빵 집 같이 가기', done: false, addedBy: 'seo', subGoals: [] },
+  { id: 'w-4', title: '제주도 한 달 살기', done: false, addedBy: 'seo', subGoals: [] },
+  { id: 'w-5', title: '같이 김장하기', done: false, addedBy: 'do', subGoals: [] },
+  { id: 'w-6', title: '첫눈 오는 날 남산 가기', done: false, addedBy: 'seo', subGoals: [] },
+  { id: 'w-7', title: '서로 요리 하나씩 가르쳐 주기', done: false, addedBy: 'do', subGoals: [] },
+  { id: 'w-8', title: '퇴근길 붕어빵 집 찾기', done: true, addedBy: 'do', subGoals: [] },
+  {
+    id: 'w-9',
+    title: '성수에서 하루 데이트',
+    done: true,
+    addedBy: 'seo',
+    subGoals: [
+      { id: 'w-9-1', title: '전시 보기', done: true, link: 'https://map.naver.com/p/search/성수 전시' },
+      { id: 'w-9-2', title: '카페 골목 걷기', done: true },
+      { id: 'w-9-3', title: '소품샵 들러서 엽서 사기', done: true },
+    ],
+  },
+  { id: 'w-10', title: '서로에게 손편지 써주기', done: true, addedBy: 'seo', subGoals: [] },
+  { id: 'w-11', title: '한강 야경 보면서 걷기', done: true, addedBy: 'do', subGoals: [] },
+  { id: 'w-12', title: '속초 바다 보기', done: true, addedBy: 'seo', subGoals: [] },
 ];
