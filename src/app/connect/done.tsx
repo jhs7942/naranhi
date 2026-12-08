@@ -1,75 +1,66 @@
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { BigAvatar, ConnectLayout, PrimaryButton } from '@/components/connect/ConnectLayout';
+import { ConnectLayout, PrimaryButton } from '@/components/connect/ConnectLayout';
+import { NOT_READY, useToast } from '@/components/Toast';
 import { Icon } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
-import { dayCount, parse, today } from '@/lib/date';
-import { colors, shadow, text } from '@/theme/tokens';
+import { resetTo } from '@/lib/connectFlow';
+import { parse } from '@/lib/date';
+import { colors, text } from '@/theme/tokens';
 
-/** 커플 연결 · 5 연결 완료 (34:2) */
+/** 커플 연결 8 · 연결 완료 */
 export default function DoneScreen() {
+  const toast = useToast();
   const { data: couple } = useQuery((r) => r.couple.getCouple());
-  const days = couple ? dayCount(couple.startDate, today()) : undefined;
+  const me = couple?.members.find((m) => m.id === couple.meId);
+  const partner = couple?.members.find((m) => m.id !== couple.meId);
   const start = couple?.startDate ? parse(couple.startDate) : undefined;
 
+  // 작성기를 닫으면 홈이 나오도록 홈을 먼저 깔고 그 위에 연다
+  const write = () => {
+    resetTo('/');
+    router.push('/compose');
+  };
+
   return (
-    <ConnectLayout footer={<PrimaryButton label="시작하기" onPress={() => router.replace('/')} />}>
-      {couple ? (
+    <ConnectLayout
+      header="둘의 일기장"
+      title={'이제 둘이 쓰는\n일기장이에요'}
+      subtitle="오늘 뭐 했는지부터 들려주세요."
+      footer={
         <>
-          <View style={styles.hero}>
-            <View style={styles.pair}>
-              {couple.members.map((m) => (
-                <BigAvatar key={m.id} memberId={m.id} initial={m.initial} />
-              ))}
-              <View style={styles.heart}>
-                <Icon name="heartFilled" size={16} />
-              </View>
-            </View>
-            <Text style={text('bold', 13, 18.2, colors.green, { paddingTop: 26, paddingBottom: 6 })}>연결됐어요</Text>
-            <Text style={text('bold', 25, 33.75, colors.ink, { letterSpacing: -0.5, textAlign: 'center' })}>
-              {`${couple.members.map((m) => m.name).join(' · ')}\n오늘부터 나란히`}
-            </Text>
-            {days !== undefined && start ? (
-              <>
-                <View style={styles.count}>
-                  <Text style={text('bold', 56, 56, colors.ink, { letterSpacing: -1.68 })}>{days}</Text>
-                  <Text style={text('bold', 20, 28, colors.ink, { marginLeft: 3 })}>일째</Text>
-                </View>
-                <Text style={text('regular', 14, 22.4, colors.text2, { paddingTop: 8 })}>
-                  {start.getFullYear()}년 {start.getMonth() + 1}월 {start.getDate()}일부터
-                </Text>
-              </>
-            ) : null}
-          </View>
-          <View style={styles.list}>
-            <View style={styles.check}>
-              <Icon name="checkWhite" size={14} />
-            </View>
-            <Text style={text('regular', 14, 21, colors.text2)}>연결 전에 쓴 기록을 함께 볼 수 있게 됐어요</Text>
-          </View>
+          {/* TODO(9단계): 위젯 추가 안내로 연결 */}
+          <Pressable accessibilityRole="button" hitSlop={10} onPress={() => toast(NOT_READY)} style={styles.widget}>
+            <Text style={text('regular', 11, 16, colors.gray)}>홈 화면에 위젯 꺼내기</Text>
+            <Icon name="chevronRight16" size={14} tint={colors.gray} />
+          </Pressable>
+          <PrimaryButton label="첫 이야기 남기기" onPress={write} />
         </>
-      ) : null}
+      }>
+      <View style={styles.pair}>
+        {me && partner ? (
+          <View style={styles.names}>
+            <Text style={text('bold', 18, 27)}>{partner.name}</Text>
+            <Text style={{ fontSize: 12, lineHeight: 18 }}>❤️</Text>
+            <Text style={text('bold', 18, 27)}>{me.name}</Text>
+          </View>
+        ) : null}
+        {start ? (
+          <>
+            <Text style={text('regular', 11, 18, colors.gray, { paddingTop: 19 })}>우리의 첫날</Text>
+            <Text style={text('medium', 15, 23, colors.ink, { paddingTop: 6, letterSpacing: 0.5 })}>
+              {start.getFullYear()}. {start.getMonth() + 1}. {start.getDate()}
+            </Text>
+          </>
+        ) : null}
+      </View>
     </ConnectLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: { paddingTop: 24, alignItems: 'center' },
-  pair: { flexDirection: 'row', gap: 24, alignItems: 'center' },
-  heart: {
-    position: 'absolute',
-    left: 58,
-    top: 14,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadow('0px 2px 4px rgba(0,0,0,0.12)', 2),
-  },
-  count: { flexDirection: 'row', alignItems: 'flex-end', paddingTop: 18 },
-  list: { marginTop: 34, backgroundColor: colors.surface, borderRadius: 16, padding: 16, flexDirection: 'row', gap: 10, alignItems: 'center' },
-  check: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  pair: { marginTop: 18, paddingTop: 28, paddingBottom: 26, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.border },
+  names: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  widget: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
 });

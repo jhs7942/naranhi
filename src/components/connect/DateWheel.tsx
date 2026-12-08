@@ -1,41 +1,52 @@
 import { useEffect, useRef, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
+import type { DateKey } from '@/data/types';
+import { parse, toKey } from '@/lib/date';
 import { colors, text } from '@/theme/tokens';
 
-const ROW = 44;
+const ROW = 42;
 const VISIBLE = 5;
-const FIRST_YEAR = 2000;
-
-export interface WheelDate {
-  year: number;
-  month: number;
-  day: number;
-}
 
 const daysIn = (year: number, month: number) => new Date(year, month, 0).getDate();
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
-/** 연·월·일 휠 (181:3). 가운데 줄에 놓인 값이 선택된 값이다 */
-export function DateWheel({ value, maxYear, onChange }: { value: WheelDate; maxYear: number; onChange: (next: WheelDate) => void }) {
-  const years = range(FIRST_YEAR, maxYear);
-  const days = range(1, daysIn(value.year, value.month));
-  // 달이 바뀌어 날짜가 넘치면(31일 → 2월) 그 달의 마지막 날로 맞춘다
-  const fit = (next: WheelDate) => onChange({ ...next, day: Math.min(next.day, daysIn(next.year, next.month)) });
+/** 연·월·일 휠 (커플 연결 1). 가운데 줄에 놓인 값이 선택된 값이다. 고를 수 있는 마지막 날은 max다 */
+export function DateWheel({ value, minYear, max, onChange }: { value: DateKey; minYear: number; max: DateKey; onChange: (next: DateKey) => void }) {
+  const d = parse(value);
+  const last = parse(max);
+  const [year, month, day] = [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+  const [maxYear, maxMonth, maxDay] = [last.getFullYear(), last.getMonth() + 1, last.getDate()];
+
+  // 앞날은 휠에 아예 넣지 않는다
+  const monthsOf = (y: number) => (y === maxYear ? maxMonth : 12);
+  const daysOf = (y: number, m: number) => (y === maxYear && m === maxMonth ? maxDay : daysIn(y, m));
+  const pick = (y: number, m: number, dd: number) => {
+    // 연·월이 바뀌어 넘치는 값(31일 → 2월)은 고를 수 있는 마지막 값으로 맞춘다
+    const mm = Math.min(m, monthsOf(y));
+    onChange(toKey(new Date(y, mm - 1, Math.min(dd, daysOf(y, mm)))));
+  };
 
   return (
-    <View style={styles.card}>
-      <View style={styles.wheel}>
+    <View>
+      <View style={styles.labels}>
+        {['연도', '월', '일'].map((label) => (
+          <Text key={label} style={text('regular', 11, 20, colors.gray, { flex: 1, textAlign: 'center' })}>
+            {label}
+          </Text>
+        ))}
+      </View>
+      <View style={styles.frame}>
         <View style={styles.selected} />
-        <Column label="연" items={years} suffix="년" value={value.year} onChange={(year) => fit({ ...value, year })} />
-        <Column label="월" items={range(1, 12)} suffix="월" value={value.month} onChange={(month) => fit({ ...value, month })} />
-        <Column label="일" items={days} suffix="일" value={value.day} onChange={(day) => fit({ ...value, day })} />
+        <Column label="연도" items={range(minYear, maxYear)} value={year} onChange={(y) => pick(y, month, day)} />
+        <Column label="월" items={range(1, monthsOf(year))} value={month} onChange={(m) => pick(year, m, day)} />
+        <Column label="일" items={range(1, daysOf(year, month))} value={day} onChange={(dd) => pick(year, month, dd)} />
       </View>
     </View>
   );
 }
 
-function Column({ label, items, suffix, value, onChange }: { label: string; items: number[]; suffix: string; value: number; onChange: (v: number) => void }) {
+function Column({ label, items, value, onChange }: { label: string; items: number[]; value: number; onChange: (v: number) => void }) {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   /** 스크롤이 지금 가리키는 칸. 바깥에서 값이 바뀌었을 때만 스크롤을 옮기려고 기억한다 */
   const at = useRef(-1);
@@ -43,8 +54,9 @@ function Column({ label, items, suffix, value, onChange }: { label: string; item
 
   useEffect(() => {
     if (at.current === index) return;
-    ref.current?.scrollTo({ y: index * ROW, animated: at.current !== -1 });
     at.current = index;
+    // 움직이며 옮기면 지나가는 칸이 선택돼 버려서 한 번에 옮긴다
+    ref.current?.scrollTo({ y: index * ROW, animated: false });
   }, [index]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -62,6 +74,8 @@ function Column({ label, items, suffix, value, onChange }: { label: string; item
       contentContainerStyle={{ paddingVertical: ROW * 2 }}
       contentOffset={{ x: 0, y: index * ROW }}
       showsVerticalScrollIndicator={false}
+      // 화면 전체도 스크롤되므로 안드로이드에서 휠이 먼저 움직이게 한다
+      nestedScrollEnabled
       snapToInterval={ROW}
       decelerationRate="fast"
       scrollEventThrottle={16}
@@ -69,11 +83,14 @@ function Column({ label, items, suffix, value, onChange }: { label: string; item
       {items.map((item, i) => {
         const distance = Math.abs(i - index);
         return (
-          <Pressable key={item} accessibilityRole="button" accessibilityLabel={`${item}${suffix}`} onPress={() => onChange(item)} style={styles.row}>
-            <Text style={distance === 0 ? text('bold', 18, 21) : text('regular', 16, 19.6, colors.ink, { opacity: distance === 1 ? 0.5 : 0.25 })}>
-              {item}
-              {suffix}
-            </Text>
+          <Pressable
+            key={item}
+            accessibilityRole="button"
+            accessibilityLabel={`${label} ${item}`}
+            accessibilityState={{ selected: distance === 0 }}
+            onPress={() => onChange(item)}
+            style={styles.row}>
+            <Text style={distance === 0 ? text('bold', 22, ROW) : text('regular', 20, ROW, distance === 1 ? colors.checkbox : colors.photoBg)}>{item}</Text>
           </Pressable>
         );
       })}
@@ -82,9 +99,9 @@ function Column({ label, items, suffix, value, onChange }: { label: string; item
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 14 },
-  wheel: { height: ROW * VISIBLE, flexDirection: 'row', overflow: 'hidden' },
-  selected: { position: 'absolute', left: 0, right: 0, top: ROW * 2, height: ROW, borderRadius: 12, backgroundColor: colors.white },
+  labels: { flexDirection: 'row', paddingBottom: 9 },
+  frame: { flexDirection: 'row', paddingVertical: 10, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
+  selected: { position: 'absolute', left: 0, right: 0, top: 10 + ROW * 2 - 3, height: 48, borderRadius: 10, backgroundColor: colors.surface },
   column: { flex: 1, height: ROW * VISIBLE },
   row: { height: ROW, alignItems: 'center', justifyContent: 'center' },
 });

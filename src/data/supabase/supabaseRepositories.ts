@@ -23,6 +23,12 @@ interface CoupleCache {
   slotByUser: Record<string, MemberId>;
 }
 
+interface SavedBirthday {
+  date: DateKey;
+  /** 서버에 올렸는지 */
+  sent: boolean;
+}
+
 interface MemberRow {
   couple_id: string;
   user_id: string;
@@ -75,6 +81,7 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
   const KEY_COUPLE = `naranhi/u/${userId}/couple`;
   const KEY_ENTRIES = `naranhi/u/${userId}/diary/entries`;
   const KEY_OUTBOX = `naranhi/u/${userId}/sync/outbox`;
+  const KEY_BIRTHDAY = `naranhi/u/${userId}/birthday`;
 
   let lastSyncAt = 0;
   let running: Promise<void> | undefined;
@@ -221,8 +228,34 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
     ]);
   }
 
+  /** 기기에만 있는 생일을 서버에 올린다. 서버에 생일 칸이 아직 없거나 연결이 안 되면 다음 실행 때 다시 올린다 */
+  async function pushBirthday() {
+    const saved = await readJson<SavedBirthday | null>(KEY_BIRTHDAY, null);
+    if (!saved || saved.sent) return;
+    const { error } = await client.from('profiles').update({ birthday: saved.date }).eq('id', userId);
+    if (error) return;
+    // 올리는 사이에 다시 바꿨으면 그 값은 아직 올라가지 않은 것으로 둔다
+    const latest = await readJson<SavedBirthday | null>(KEY_BIRTHDAY, null);
+    if (latest?.date === saved.date) await AsyncStorage.setItem(KEY_BIRTHDAY, JSON.stringify({ date: saved.date, sent: true }));
+  }
+
   return {
     couple: {
+      async getMyBirthday() {
+        const saved = await readJson<SavedBirthday | null>(KEY_BIRTHDAY, null);
+        if (saved) {
+          pushBirthday().catch(() => undefined);
+          return saved.date;
+        }
+        // 다른 기기에서 넣었을 수 있다. 서버에 생일 칸이 아직 없으면 오류가 나므로 없는 것으로 본다
+        const { data, error } = await client.from('profiles').select('birthday').eq('id', userId).maybeSingle();
+        if (error) return undefined;
+        return (data as { birthday: string | null } | null)?.birthday ?? undefined;
+      },
+      async setBirthday(date) {
+        await AsyncStorage.setItem(KEY_BIRTHDAY, JSON.stringify({ date, sent: false }));
+        pushBirthday().catch(() => undefined);
+      },
       getCouple: async () => (await loadCouple()).couple,
       async setStartDate(date) {
         const { couple } = await loadCouple();
@@ -236,10 +269,12 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
         return { code: row.code, expiresAt: row.expires_at };
       },
       async previewInvite(code) {
-        const { data, error } = await client.rpc('preview_invite', { p_code: code });
+        let { data, error } = await client.rpc('preview_invite_with_date', { p_code: code });
+        // 서버 수정(docs/sql/2026-12-09-couple-connect.sql) 전이면 새 함수가 없다. 날짜 없이 기존 함수를 쓴다
+        if (error?.code === 'PGRST202') ({ data, error } = await client.rpc('preview_invite', { p_code: code }));
         fail('코드 확인', error);
-        const row = (data as { status: InviteStatus; inviter_name: string | null }[])[0];
-        return { status: row?.status ?? 'not_found', inviterName: row?.inviter_name ?? undefined };
+        const row = (data as { status: InviteStatus; inviter_name: string | null; start_date?: string | null }[])[0];
+        return { status: row?.status ?? 'not_found', inviterName: row?.inviter_name ?? undefined, startDate: row?.start_date ?? undefined };
       },
       async redeemInvite(code) {
         const { data, error } = await client.rpc('redeem_invite', { p_code: code });
@@ -300,7 +335,10 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
     photos: {
       listPhotos: async () => [],
       getPhoto: async () => undefined,
-      pickRandomMemory: async () => undefined,
+      // TODO(4단계): 서버에 글귀 칸(caption, caption_by)이 생기면 연결한다. 지금은 사진이 없어 불릴 일이 없다
+      setCaption: async () => {
+        throw new Error('사진이 아직 서버에 연결되지 않았어요');
+      },
     },
     schedule: createSchedule([]),
     wishlist: createWishlist([]),

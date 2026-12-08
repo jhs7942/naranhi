@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { Repositories, ScheduleRepository, SettingsStore, WishlistRepository } from '../repositories';
-import type { AlbumTheme, DiaryEntry, MemberId, NewDiaryEntry, ScheduleEvent, WishItem } from '../types';
+import type { PhotoRepository, Repositories, ScheduleRepository, SettingsStore, WishlistRepository } from '../repositories';
+import type { AlbumTheme, DiaryEntry, MemberId, NewDiaryEntry, Photo, ScheduleEvent, WishItem } from '../types';
 import { couple, seedEntries, seedEvents, seedPhotos, seedWishes } from './seed';
 
 const KEY_LOCAL_ENTRIES = 'naranhi/diary/localEntries';
@@ -159,28 +159,40 @@ export function createSchedule(initial: ScheduleEvent[] = seedEvents): ScheduleR
   };
 }
 
+/** 사진 (메모리). 앱을 다시 켜면 글귀가 seedPhotos 상태로 돌아간다 */
+function createPhotos(): PhotoRepository {
+  let photos: Photo[] = seedPhotos;
+  return {
+    listPhotos: async () => photos,
+    getPhoto: async (id) => photos.find((p) => p.id === id),
+    async setCaption(photoId, caption, memberId) {
+      const target = photos.find((p) => p.id === photoId);
+      if (!target) throw new Error(`photo not found: ${photoId}`);
+      // 글귀는 쓴 사람만 고칠 수 있다
+      if (target.caption && target.captionBy !== memberId) throw new Error('상대가 쓴 글귀는 고칠 수 없어요');
+      photos = photos.map((p) => (p.id === photoId ? { ...p, caption, captionBy: memberId } : p));
+    },
+  };
+}
+
 export function createMockRepositories(): Repositories {
+  let birthday: string | undefined;
   return {
     // 목업: 연결 화면을 눌러 볼 수 있을 만큼만 흉내 낸다
     couple: {
       getCouple: async () => couple,
+      getMyBirthday: async () => birthday,
+      setBirthday: async (date) => {
+        birthday = date;
+      },
       setStartDate: async () => {},
       getInvite: async () => ({ code: 'SY-0315', expiresAt: new Date(Date.now() + 24 * 3_600_000 - 19 * 60_000).toISOString() }),
-      previewInvite: async (code) => (code === 'DH-2503' ? { status: 'ok', inviterName: '도현' } : { status: 'not_found' }),
+      previewInvite: async (code) => (code === 'DH-2503' ? { status: 'ok', inviterName: '현승', startDate: couple.startDate } : { status: 'not_found' }),
       redeemInvite: async (code) => (code === 'DH-2503' ? 'connected' : 'not_found'),
       cancelInvite: async () => {},
     },
     diary: createLocalFirstDiary(),
-    photos: {
-      listPhotos: async () => seedPhotos,
-      getPhoto: async (id) => seedPhotos.find((p) => p.id === id),
-      async pickRandomMemory(excludeId) {
-        // 네컷은 따로 모아 보므로 랜덤 추억에서는 일반 사진만
-        const candidates = seedPhotos.filter((p) => p.kind === 'photo' && p.id !== excludeId);
-        if (candidates.length === 0) return undefined;
-        return candidates[Math.floor(Math.random() * candidates.length)];
-      },
-    },
+    photos: createPhotos(),
     schedule: createSchedule(),
     wishlist: createWishlist(),
     settings: createSettingsStore(),

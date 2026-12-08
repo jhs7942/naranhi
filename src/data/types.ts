@@ -42,9 +42,14 @@ export interface Photo {
   fourCutLayout?: FourCutLayout;
   /** 위시리스트를 이루며 찍은 사진이면 그 위시 id. 사진첩에 '위시' 배지로 표시 */
   wishId?: string;
-  /** 폴라로이드 날짜 옆 손글씨 메모 (예: '붕어빵 집') */
+  /** 사진에 남긴 한 줄(글귀). 홈과 폴라로이드에 손글씨로 보인다 (예: '붕어빵 집') */
   caption?: string;
+  /** 글귀를 쓴 사람. 글귀가 있으면 이 사람만 글귀를 고치거나 사진을 지울 수 있다 */
+  captionBy?: MemberId;
 }
+
+/** 글귀 최대 글자 수 */
+export const MAX_CAPTION = 25;
 
 export type SyncState = 'synced' | 'pending';
 
@@ -154,4 +159,6 @@ export interface InvitePreview {
   status: InviteStatus;
   /** status가 'ok'일 때 초대한 사람 이름 */
   inviterName?: string;
+  /** 초대한 사람이 정한 처음 만난 날. 정하지 않았거나 서버 수정 전이면 없다 */
+  startDate?: DateKey;
 }

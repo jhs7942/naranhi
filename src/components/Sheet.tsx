@@ -10,13 +10,18 @@ import { Icon } from './ui';
 /**
  * 화면 위로 올라오는 바텀시트 (135:2 목표 추가, 140:338 일정 추가).
  * transparentModal 라우트 안에서 쓴다. 어두운 배경을 누르면 닫힌다.
+ * top을 주면 위에서 그만큼 띄우고 화면을 채운다. 안 주면 내용 높이만큼만 아래에서 올라온다 (한줄쓰기).
  */
-export function SheetScreen({ top, children }: { top: number; children: ReactNode }) {
+export function SheetScreen({ top, children }: { top?: number; children: ReactNode }) {
   const insets = useSafeAreaInsets();
+  const fitContent = top === undefined;
   return (
     <View style={styles.dim}>
       <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={() => router.back()} style={StyleSheet.absoluteFill} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.sheet, { marginTop: insets.top + top }]}>
+      {/* 낮은 시트는 키보드에 통째로 가려지므로 안드로이드에서도 키보드만큼 올린다 */}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' || fitContent ? 'padding' : undefined}
+        style={[styles.sheet, fitContent ? styles.sheetFit : { marginTop: insets.top + top }]}>
         <View style={styles.grabber} />
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 20, paddingBottom: insets.bottom + 12 }}>
           {children}
@@ -98,6 +103,7 @@ export function SheetButtons({ canSave, onSave }: { canSave: boolean; onSave: ()
 const styles = StyleSheet.create({
   dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
   sheet: { flex: 1, backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 10, overflow: 'hidden' },
+  sheetFit: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', marginTop: 'auto' },
   grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.grabber },
   label: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   input: {

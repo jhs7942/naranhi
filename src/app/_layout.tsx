@@ -11,6 +11,7 @@ import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { ToastProvider } from '@/components/Toast';
 import { DataProvider, useRepositories } from '@/data/DataProvider';
 import { isConnectSkipped } from '@/lib/connectFlow';
 import { colors } from '@/theme/tokens';
@@ -48,7 +49,9 @@ export default function RootLayout() {
       <AuthProvider>
         <DataProvider>
           <StatusBar style="dark" />
-          <RootStack />
+          <ToastProvider>
+            <RootStack />
+          </ToastProvider>
         </DataProvider>
       </AuthProvider>
     </SafeAreaProvider>
@@ -59,15 +62,16 @@ function RootStack() {
   const { status } = useAuth();
   const repos = useRepositories();
 
-  // 로그인했는데 아직 혼자면 커플 연결 화면부터 보여 준다 (처음 만난 날 → 내 초대 코드)
+  // 로그인했는데 아직 혼자면 커플 연결 화면부터 보여 준다 (내 생일 → 처음 만난 날 → 내 초대 코드)
   useEffect(() => {
     if (status !== 'signedIn') return;
     let alive = true;
-    repos.couple
-      .getCouple()
-      .then((couple) => {
+    Promise.all([repos.couple.getCouple(), repos.couple.getMyBirthday()])
+      .then(([couple, birthday]) => {
         if (!alive || couple.members.length >= 2 || isConnectSkipped()) return;
-        router.replace(couple.startDate ? '/connect/invite' : '/connect/start-date');
+        // 전에 하다 만 단계부터 이어서 보여 준다
+        if (!birthday) router.replace('/connect/birthday');
+        else router.replace(couple.startDate ? '/connect/invite' : '/connect/start-date');
       })
       .catch(() => undefined);
     return () => {
@@ -92,9 +96,12 @@ function RootStack() {
         {/* 바텀시트: 아래 화면이 어둡게 비쳐 보이도록 투명 모달로 띄운다 */}
         <Stack.Screen name="wish-goal" options={sheetOptions} />
         <Stack.Screen name="schedule-add" options={sheetOptions} />
+        <Stack.Screen name="photo-caption" options={sheetOptions} />
+        <Stack.Screen name="connect/birthday" />
         <Stack.Screen name="connect/start-date" />
         <Stack.Screen name="connect/invite" />
         <Stack.Screen name="connect/code" />
+        <Stack.Screen name="connect/request" />
         <Stack.Screen name="connect/waiting" />
         <Stack.Screen name="connect/done" options={{ gestureEnabled: false }} />
       </Stack.Protected>

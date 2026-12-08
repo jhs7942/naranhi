@@ -22,6 +22,10 @@ import type {
  */
 export interface CoupleRepository {
   getCouple(): Promise<Couple>;
+  /** 내 생일 (양력). 아직 넣지 않았으면 undefined */
+  getMyBirthday(): Promise<DateKey | undefined>;
+  /** 기기에 먼저 저장하고 서버에는 뒤에서 올린다 */
+  setBirthday(date: DateKey): Promise<void>;
   /** 처음 만난 날을 정한다 */
   setStartDate(date: DateKey): Promise<void>;
   /** 내 초대 코드. 살아 있는 코드가 있으면 그것을, 없으면 새로 만든다. renew면 새 코드로 바꾼다 */
@@ -46,8 +50,8 @@ export interface PhotoRepository {
   /** 최신 순 */
   listPhotos(): Promise<Photo[]>;
   getPhoto(id: string): Promise<Photo | undefined>;
-  /** 홈 '그때 우리'. 이미 찍은 사진 중 하나를 무작위로. 없으면 undefined */
-  pickRandomMemory(excludeId?: string): Promise<Photo | undefined>;
+  /** 사진에 한 줄을 남기거나 고친다. 상대가 이미 쓴 글귀는 고칠 수 없어 오류를 던진다 */
+  setCaption(photoId: string, caption: string, memberId: MemberId): Promise<void>;
 }
 
 export interface ScheduleRepository {
