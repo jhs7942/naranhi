@@ -66,11 +66,13 @@ export default function ScheduleScreen() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 88 }}>
         <View style={styles.monthRow}>
           <Text style={[text('bold', 17, 23.8), { flex: 1 }]}>{fmt.yearMonth(toKey(cursor))}</Text>
-          {selected ? (
+          {/* 다른 날을 골랐거나 다른 달을 보는 중이면 '오늘'로 돌아오는 버튼 */}
+          {(selected && selected !== now) || !now.startsWith(toKey(cursor).slice(0, 7)) ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => {
-                setSelected(null);
+                // 오늘 칸을 고른 상태로 만들어 오늘 일정과 기록을 바로 보여 준다
+                setSelected(now);
                 const d = parse(now);
                 setCursor(new Date(d.getFullYear(), d.getMonth(), 1));
               }}

@@ -112,6 +112,7 @@ function RootStack() {
           <Stack.Screen name="wish-goal" options={sheetOptions} />
           <Stack.Screen name="schedule-add" options={sheetOptions} />
           <Stack.Screen name="photo-caption" options={sheetOptions} />
+          <Stack.Screen name="connect/nickname" />
           <Stack.Screen name="connect/birthday" />
           <Stack.Screen name="connect/start-date" />
           <Stack.Screen name="connect/invite" />

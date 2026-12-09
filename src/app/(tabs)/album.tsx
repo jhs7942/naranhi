@@ -82,7 +82,7 @@ export default function AlbumScreen() {
           uri: f.uri,
           width: f.width,
           height: f.height,
-          // 찍은 날이 적혀 있지 않은 사진(캡처, 받은 사진)은 오늘로 둔다
+          // 한 장이든 여러 장이든 각 사진의 찍은 날로 넣는다. 찍은 날을 알 수 없는 사진(캡처, 받은 사진)만 오늘로 둔다
           takenOn: f.takenOn ?? today(),
           kind: tab,
           fourCutLayout: tab === 'fourcut' ? fourCutLayoutOf(f.width, f.height) : undefined,

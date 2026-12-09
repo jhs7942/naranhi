@@ -27,12 +27,13 @@ export const skipConnect = () => {
 };
 const isConnectSkipped = () => skipped;
 
-/** 아직 혼자면 이어서 할 커플 연결 화면, 이미 연결됐거나 미뤘으면 undefined (내 생일 → 처음 만난 날 → 내 초대 코드) */
+/** 아직 혼자면 이어서 할 커플 연결 화면, 이미 연결됐거나 미뤘으면 undefined (닉네임 → 내 생일 → 처음 만난 날 → 내 초대 코드) */
 export async function nextConnectStep(repos: Repositories): Promise<Href | undefined> {
   const [couple, birthday] = await Promise.all([repos.couple.getCouple(), repos.couple.getMyBirthday()]);
   if (couple.members.length >= 2 || isConnectSkipped()) return undefined;
   // 전에 하다 만 단계부터 이어서 보여 준다
-  if (!birthday) return '/connect/birthday';
+  // 생일을 아직 안 넣었으면 처음부터: 닉네임을 먼저 정하고 생일로 넘어간다
+  if (!birthday) return '/connect/nickname';
   return couple.startDate ? '/connect/invite' : '/connect/start-date';
 }
 

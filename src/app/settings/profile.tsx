@@ -10,10 +10,8 @@ import { ScreenHeader } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { DateKey, Member } from '@/data/types';
 import { fmt, today } from '@/lib/date';
+import { MAX_NAME } from '@/lib/name';
 import { colors, text } from '@/theme/tokens';
-
-/** 서버가 받는 이름 길이는 40자지만, 화면에 한 줄로 보이도록 줄였다 */
-const MAX_NAME = 12;
 
 /** 설정 2 · 내 프로필 */
 export default function ProfileScreen() {

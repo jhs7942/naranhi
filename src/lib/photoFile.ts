@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
 import type { DateKey, FourCutLayout } from '@/data/types';
+import { takenDateOf } from '@/lib/exifDate';
 
 /** 올릴 사진의 긴 변 최대 픽셀. 휴대폰 화면에서 크게 봐도 충분하고 올리는 시간은 짧다 */
 const MAX_SIDE = 2048;
@@ -59,7 +60,11 @@ export async function pickPhotos(limit: number): Promise<PickedPhoto[]> {
   if (result.canceled) return [];
   const picked: PickedPhoto[] = [];
   // 큰 사진 여러 장을 한꺼번에 풀면 메모리가 모자랄 수 있어 한 장씩 한다. 웹은 고르는 수를 제한하지 못해 여기서 자른다
-  for (const asset of result.assets.slice(0, limit)) picked.push({ ...(await shrink(asset)), takenOn: exifDate(asset.exif) });
+  for (const asset of result.assets.slice(0, limit)) {
+    // 찍은 날은 크기를 줄이기 전에 읽는다. 줄여서 다시 저장하면 촬영 정보가 지워진다
+    const takenOn = await takenDateOf(asset);
+    picked.push({ ...(await shrink(asset)), takenOn });
+  }
   return picked;
 }
 
@@ -75,14 +80,6 @@ async function shrink({ uri, width, height }: ImagePicker.ImagePickerAsset) {
   const target = new File(dir, `${Crypto.randomUUID()}.jpg`);
   await new File(saved.uri).move(target);
   return { uri: new File(dir, target.name).uri, width: saved.width, height: saved.height };
-}
-
-/** '2026:12:03 10:20:30' → '2026-12-03' */
-function exifDate(exif: Record<string, unknown> | null | undefined): DateKey | undefined {
-  const nested = exif?.['{Exif}'] as Record<string, unknown> | undefined;
-  const raw = exif?.DateTimeOriginal ?? nested?.DateTimeOriginal;
-  const match = typeof raw === 'string' ? /^(\d{4}):(\d{2}):(\d{2})/.exec(raw) : null;
-  return match && match[1] !== '0000' ? `${match[1]}-${match[2]}-${match[3]}` : undefined;
 }
 
 /** 네컷 사진의 모양을 가로세로 비율로 정한다 */
