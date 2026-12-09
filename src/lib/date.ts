@@ -29,6 +29,13 @@ export function addDays(key: DateKey, days: number): DateKey {
   return toKey(d);
 }
 
+/** 한 달 뒤 같은 날. 그 달에 없는 날이면 마지막 날 (1월 31일 → 2월 28일) */
+export function addMonth(key: DateKey): DateKey {
+  const d = parse(key);
+  const last = new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate();
+  return toKey(new Date(d.getFullYear(), d.getMonth() + 1, Math.min(d.getDate(), last)));
+}
+
 /** b - a (일) */
 export function diffDays(a: DateKey, b: DateKey): number {
   return Math.round((parse(b).getTime() - parse(a).getTime()) / 86_400_000);
@@ -50,6 +57,10 @@ export function isSunday(key: DateKey): boolean {
 export const fmt = {
   /** 12월 3일 목요일 */
   longDay: (k: DateKey) => `${parse(k).getMonth() + 1}월 ${parse(k).getDate()}일 ${weekday(k)}요일`,
+  /** 2026년 12월 5일 */
+  fullDay: (k: DateKey) => `${parse(k).getFullYear()}년 ${parse(k).getMonth() + 1}월 ${parse(k).getDate()}일`,
+  /** 12월 5일 */
+  monthDay: (k: DateKey) => `${parse(k).getMonth() + 1}월 ${parse(k).getDate()}일`,
   /** 12월 5일 토 */
   monthDayW: (k: DateKey) => `${parse(k).getMonth() + 1}월 ${parse(k).getDate()}일 ${weekday(k)}`,
   /** 2026년 12월 */
@@ -78,6 +89,13 @@ export const fmt = {
     return `${ampm} ${h12}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
   },
 };
+
+/** 방금 / 12분 전 / 오후 9:40 */
+export function ago(iso: string, now = Date.now()): string {
+  const minutes = Math.floor((now - new Date(iso).getTime()) / 60_000);
+  if (minutes < 0 || minutes >= 60) return fmt.time(iso);
+  return minutes === 0 ? '방금' : `${minutes}분 전`;
+}
 
 /** D-2 / D-day / D+1 */
 export function dDay(from: DateKey, to: DateKey): string {

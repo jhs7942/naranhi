@@ -1,8 +1,11 @@
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { useToast } from '@/components/Toast';
 import { Icon } from '@/components/ui';
 import { colors, text } from '@/theme/tokens';
 
@@ -10,94 +13,111 @@ const KAKAO_YELLOW = '#fee500';
 const NAVER_GREEN = '#03c75a';
 const GOOGLE_BORDER = '#747775';
 
-/** 가입 · 온보딩 (14:2) */
+const SLIDES = [
+  { title: '그날의 추억을 떠올려봐요', body: '매 순간 함께한 추억을\n느껴보세요', image: require('@/assets/figma/onboarding-1.png') },
+  { title: '서로의 일기를 공유해요', body: '말 못한 한마디를\n전해보는건 어떨까요?', image: require('@/assets/figma/onboarding-2.png') },
+  { title: '즐거웠던 추억을 모아봐요', body: '필름, 폴라로이드, 인생 네컷으로\n모아봐요', image: require('@/assets/figma/onboarding-3.png') },
+  { title: '다음을 기다려봐요', body: '우리의 약속을\n사진과 함께 담아봐요', image: require('@/assets/figma/onboarding-4.png') },
+  { title: '언제나 서로를 느껴요', body: '소중한 추억을\n홈 화면에 꺼내둘 수 있어요.', image: require('@/assets/figma/onboarding-5.png') },
+];
+
+/** 온보딩 1~5. 소개를 옆으로 넘겨 보고, 로그인 버튼은 아래에 늘 있다 */
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
-  const { signInWithKakao, signInAsGuest } = useAuth();
+  const { width } = useWindowDimensions();
+  const toast = useToast();
+  const { status, signInAsGuest } = useAuth();
+  const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | undefined>(undefined);
 
-  const run = async (action: () => Promise<void>) => {
-    if (busy) return;
+  // TODO(현승): 카카오 로그인이 준비되면 카카오 버튼에 useAuth().signInWithKakao를 연결한다
+  const notConnected = () => toast('아직 연결하지 않았어요');
+
+  /** 개발 중에만 쓰는 임시 계정 로그인 */
+  const startAsGuest = async () => {
     setBusy(true);
-    setNotice(undefined);
     try {
-      await action();
+      await signInAsGuest();
+      if (status === 'mock') router.replace('/');
     } catch {
-      setNotice('로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      toast('로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
     } finally {
       setBusy(false);
     }
   };
-  const notReady = () => setNotice('아직 준비 중이에요. 카카오로 계속해 주세요.');
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 20 }]}>
-      <View style={styles.block} />
-
-      <View style={[styles.block, styles.brand]}>
-        <Text style={text('batangBold', 56, 56, colors.ink, { letterSpacing: -1.12, textAlign: 'center' })}>나란히</Text>
-        <Text style={text('regular', 15.5, 21.7, colors.gray, { textAlign: 'center', marginTop: 14 })}>
-          두 사람의 하루가 같은 날짜에 놓이는 곳
-        </Text>
-      </View>
-
-      <View style={styles.actions}>
-        <View style={styles.sns}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="카카오로 계속하기"
-            disabled={busy}
-            onPress={() => run(signInWithKakao)}
-            style={[styles.round, { backgroundColor: KAKAO_YELLOW }]}>
-            <View style={styles.kakao}>
-              <Icon name="kakaoBubble" size={36.27} style={{ height: 31.73 }} />
-              <Text style={styles.talk}>TALK</Text>
+    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
+      <ScrollView contentContainerStyle={styles.intro} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={(e) => setPage(Math.min(SLIDES.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / width))))}
+          style={{ flexGrow: 0 }}>
+          {SLIDES.map((slide) => (
+            <View key={slide.title} style={[styles.slide, { width }]}>
+              <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8 })}>{slide.title}</Text>
+              <Text style={text('regular', 14, 22, colors.gray, { paddingTop: 20 })}>{slide.body}</Text>
+              <Image source={slide.image} style={styles.preview} contentFit="contain" />
             </View>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="네이버로 계속하기"
-            onPress={notReady}
-            style={[styles.round, { backgroundColor: NAVER_GREEN }]}>
-            <Icon name="naver" size={24.93} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="구글로 계속하기"
-            onPress={notReady}
-            style={[styles.round, { backgroundColor: colors.white, borderWidth: 1, borderColor: GOOGLE_BORDER }]}>
-            <Icon name="google" size={30} />
-          </Pressable>
+          ))}
+        </ScrollView>
+        <View accessibilityLabel={`${SLIDES.length}쪽 중 ${page + 1}쪽`} style={styles.dots}>
+          {SLIDES.map((slide, i) => (
+            <View key={slide.title} style={[styles.dot, i === page && styles.dotActive]} />
+          ))}
         </View>
+      </ScrollView>
 
-        {/* 피그마의 빈 문단 자리(14:34). 카카오 로그인 없이 넘어가는 길 */}
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => run(signInAsGuest)} hitSlop={12} style={styles.guest}>
-          <Text style={text('medium', 13, 19, colors.gray, { textDecorationLine: 'underline' })}>로그인 없이 먼저 써 보기</Text>
-        </Pressable>
-        {notice ? <Text style={text('regular', 12.5, 18, colors.red, { textAlign: 'center' })}>{notice}</Text> : null}
+      <Text style={text('regular', 12, 18, colors.gray, { textAlign: 'center' })}>간편하게 시작하기</Text>
+      <View style={styles.sns}>
+        <SnsButton label="카카오" background={KAKAO_YELLOW} onPress={notConnected}>
+          <View style={styles.kakao}>
+            <Icon name="kakaoBubble" size={30} style={{ height: 26 }} />
+            <Text style={styles.talk}>TALK</Text>
+          </View>
+        </SnsButton>
+        <SnsButton label="네이버" background={NAVER_GREEN} onPress={notConnected}>
+          <Icon name="naver" size={20} />
+        </SnsButton>
+        <SnsButton label="Google" background={colors.white} border onPress={notConnected}>
+          <Icon name="google" size={25} />
+        </SnsButton>
       </View>
+      {__DEV__ ? (
+        // 출시한 앱에는 보이지 않는다
+        <Pressable accessibilityRole="button" disabled={busy} onPress={startAsGuest} hitSlop={8} style={styles.guest}>
+          <Text style={text('regular', 11, 16, colors.gray, { textDecorationLine: 'underline' })}>개발용: 로그인 없이 시작</Text>
+        </Pressable>
+      ) : null}
+      <Text style={text('regular', 11, 18, colors.gray, { textAlign: 'center', paddingTop: 12 })}>계속하면 이용약관 및 개인정보 처리방침에 동의해요.</Text>
     </View>
   );
 }
 
+function SnsButton({ label, background, border, onPress, children }: { label: string; background: string; border?: boolean; onPress: () => void; children: React.ReactNode }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label}로 시작하기`} onPress={onPress} style={{ alignItems: 'center', gap: 7 }}>
+      <View style={[styles.round, { backgroundColor: background }, border && { borderWidth: 1, borderColor: GOOGLE_BORDER }]}>{children}</View>
+      <Text style={text('regular', 10, 15, colors.gray)}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white, paddingHorizontal: 24, justifyContent: 'space-between' },
-  block: { height: 281 },
-  brand: { paddingTop: 102.6, alignItems: 'center' },
-  actions: { height: 160, gap: 10 },
-  sns: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 32 },
-  round: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  kakao: { width: 36.27, height: 31.73 },
-  talk: {
-    position: 'absolute',
-    left: 5.67,
-    top: 8.5,
-    fontFamily: 'NotoSansKR_700Bold',
-    fontSize: 9.63,
-    lineHeight: 11.33,
-    letterSpacing: 0.23,
-    color: KAKAO_YELLOW,
-  },
-  guest: { alignSelf: 'center', height: 19, justifyContent: 'center' },
+  screen: { flex: 1, backgroundColor: colors.white },
+  // 화면이 작으면 소개 부분만 위아래로 움직인다
+  intro: { flexGrow: 1, justifyContent: 'center', paddingVertical: 16 },
+  slide: { paddingHorizontal: 24 },
+  preview: { width: '100%', maxWidth: 420, alignSelf: 'center', aspectRatio: 342 / 280, marginTop: 33 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: 30 },
+  dot: { width: 5, height: 5, borderRadius: 4, backgroundColor: colors.grabber },
+  dotActive: { width: 18, backgroundColor: colors.ink },
+  sns: { flexDirection: 'row', justifyContent: 'center', gap: 28, paddingTop: 14 },
+  round: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  kakao: { width: 30, height: 26 },
+  talk: { position: 'absolute', left: 4.7, top: 7, fontFamily: 'NotoSansKR_700Bold', fontSize: 8, lineHeight: 9.4, letterSpacing: 0.2, color: KAKAO_YELLOW },
+  guest: { alignSelf: 'center', paddingTop: 12 },
 });

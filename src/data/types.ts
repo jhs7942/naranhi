@@ -13,6 +13,8 @@ export interface Member {
   name: string;
   /** 아바타에 쓰는 한 글자 */
   initial: string;
+  /** 생일 (양력). 아직 넣지 않았거나 서버에 생일 칸이 없으면 없다 */
+  birthday?: DateKey;
 }
 
 export interface Couple {
@@ -37,6 +39,10 @@ export interface Photo {
   height: number;
   takenOn: DateKey;
   kind: PhotoKind;
+  /** 올린 사람. 커플을 떠난 사람이면 없다 */
+  uploadedBy?: MemberId;
+  /** 올린 시각 (ISO) */
+  createdAt: string;
   /** 별표(즐겨찾기) */
   favorite?: boolean;
   fourCutLayout?: FourCutLayout;
@@ -46,6 +52,17 @@ export interface Photo {
   caption?: string;
   /** 글귀를 쓴 사람. 글귀가 있으면 이 사람만 글귀를 고치거나 사진을 지울 수 있다 */
   captionBy?: MemberId;
+}
+
+/** 사진을 올릴 때 필요한 값. uri는 크기를 줄여 앱 폴더에 넣은 파일이다 */
+export interface NewPhoto {
+  uri: string;
+  width: number;
+  height: number;
+  takenOn: DateKey;
+  kind: PhotoKind;
+  fourCutLayout?: FourCutLayout;
+  wishId?: string;
 }
 
 /** 글귀 최대 글자 수 */
@@ -66,6 +83,9 @@ export interface DiaryEntry {
   syncState: SyncState;
 }
 
+/** 일기장 글자 크기 배율 */
+export const TEXT_SCALES = [1, 1.15, 1.3] as const;
+
 export interface NewDiaryEntry {
   date: DateKey;
   authorId: MemberId;
@@ -75,13 +95,20 @@ export interface NewDiaryEntry {
 
 export type ScheduleKind = 'meet' | 'normal' | 'anniversary';
 
+/** 일정 색. 검정은 '만나는 날', 나머지 색은 정해진 뜻이 없다 */
+export type ScheduleColor = 'black' | 'blue' | 'red' | 'green';
+
 export interface ScheduleEvent {
   id: string;
   date: DateKey;
   title: string;
   kind: ScheduleKind;
+  color: ScheduleColor;
   allDay: boolean;
+  /** 며칠 전 오전 10시에 알릴지. 0은 당일, 없으면 알리지 않는다 */
   remindDaysBefore?: number;
+  /** 시간·장소 등 남겨둘 말 */
+  memo?: string;
   /** 여러 날 일정의 마지막 날. 없으면 하루짜리 */
   endDate?: DateKey;
   /** 위시리스트에서 고른 일정이면 그 위시 id */
@@ -92,7 +119,9 @@ export interface NewScheduleEvent {
   title: string;
   date: DateKey;
   endDate?: DateKey;
-  kind: ScheduleKind;
+  color: ScheduleColor;
+  remindDaysBefore?: number;
+  memo?: string;
   wishId?: string;
 }
 
@@ -109,6 +138,10 @@ export interface WishItem {
   title: string;
   done: boolean;
   addedBy: MemberId;
+  /** 적어둔 시각 (ISO) */
+  createdAt?: string;
+  /** 이룬 시각 (ISO) */
+  doneAt?: string;
   /** 참고 링크 (선택) */
   link?: string;
   subGoals: WishSubGoal[];
@@ -161,4 +194,39 @@ export interface InvitePreview {
   inviterName?: string;
   /** 초대한 사람이 정한 처음 만난 날. 정하지 않았거나 서버 수정 전이면 없다 */
   startDate?: DateKey;
+}
+
+/** 상대가 한 일로 생기는 소식. 일정 알림은 일정에서 바로 계산한다 (lib/news.ts) */
+export type NoticeKind = 'entry' | 'heart' | 'miss' | 'photo_deleted' | 'disconnected';
+
+export interface Notice {
+  id: string;
+  kind: NoticeKind;
+  /** ISO 시각 */
+  createdAt: string;
+  /** 새 기록·하트: 그 글의 id */
+  entryId?: string;
+  /** 사진 삭제: 그 사진의 날짜 */
+  date?: DateKey;
+}
+
+/** 알림 종류별로 켜고 끈다 */
+export interface NotifySettings {
+  miss: boolean;
+  entry: boolean;
+  heart: boolean;
+  schedule: boolean;
+  anniversary: boolean;
+}
+
+/** 읽은 소식. readAllAt 이전의 소식은 모두 읽은 것으로 본다 */
+export interface NewsRead {
+  readAllAt?: string;
+  ids: string[];
+}
+
+/** 계정 삭제 요청 상태 */
+export interface AccountDeletion {
+  /** 완전히 지워지는 날 */
+  scheduledFor: DateKey;
 }

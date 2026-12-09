@@ -3,6 +3,7 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { cancelReminders } from '@/lib/reminders';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -21,6 +22,8 @@ interface AuthValue {
   signInWithKakao(): Promise<void>;
   /** 카카오 로그인 없이 시작한다. 서버에 임시 계정이 만들어져 동기화는 그대로 된다 */
   signInAsGuest(): Promise<void>;
+  /** 이 기기에서만 로그아웃한다 */
+  signOut(): Promise<void>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -60,6 +63,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error;
   }, []);
 
+  const signOut = useCallback(async () => {
+    if (supabase) {
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+    }
+    // 로그아웃한 사람의 일정 알림이 울리지 않게 한다
+    await cancelReminders().catch(() => undefined);
+  }, []);
+
   const value = useMemo<AuthValue>(() => {
     const status: AuthStatus = !supabase ? 'mock' : session === undefined ? 'loading' : session ? 'signedIn' : 'signedOut';
     return {
@@ -68,8 +80,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isGuest: session?.user.is_anonymous ?? false,
       signInWithKakao,
       signInAsGuest,
+      signOut,
     };
-  }, [session, signInWithKakao, signInAsGuest]);
+  }, [session, signInWithKakao, signInAsGuest, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

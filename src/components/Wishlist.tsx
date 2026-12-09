@@ -6,17 +6,33 @@ import { useRepositories } from '@/data/DataProvider';
 import type { ScheduleEvent, WishItem, WishSubGoal } from '@/data/types';
 import { fmt } from '@/lib/date';
 import { colors, text } from '@/theme/tokens';
+import { useToast } from './Toast';
 import { Fab, Icon } from './ui';
 
-type WishTab = 'todo' | 'done';
+export type WishTab = 'todo' | 'done';
 /** 처음엔 3개만 보이고 'N개 더 보기'로 펼친다 (126:2) */
 const INITIAL_VISIBLE = 3;
 const subKey = (wishId: string, subGoalId: string) => `${wishId}/${subGoalId}`;
 
 /** 기록 · 위시리스트 (126:2 기본, 131:119 이룬 것, 144:2 편집 모드) */
-export function Wishlist({ wishes, events, onChanged }: { wishes: WishItem[]; events: ScheduleEvent[]; onChanged: () => void }) {
+export function Wishlist({
+  wishes,
+  events,
+  query,
+  tab,
+  onChangeTab: setTab,
+  onChanged,
+}: {
+  wishes: WishItem[];
+  events: ScheduleEvent[];
+  /** 찾는 말(소문자). 있으면 두 탭을 합쳐 그 말이 들어간 위시만 보여 준다 */
+  query: string;
+  tab: WishTab;
+  onChangeTab: (tab: WishTab) => void;
+  onChanged: () => void;
+}) {
+  const toast = useToast();
   const repos = useRepositories();
-  const [tab, setTab] = useState<WishTab>('todo');
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -33,8 +49,9 @@ export function Wishlist({ wishes, events, onChanged }: { wishes: WishItem[]; ev
     return m;
   }, [events]);
 
-  const list = tab === 'todo' ? todo : done;
-  const visible = showAll ? list : list.slice(0, INITIAL_VISIBLE);
+  const matches = (w: WishItem) => [w.title, ...w.subGoals.map((s) => s.title)].some((t) => t.toLowerCase().includes(query));
+  const list = query ? wishes.filter(matches) : tab === 'todo' ? todo : done;
+  const visible = showAll || query ? list : list.slice(0, INITIAL_VISIBLE);
   const hiddenCount = list.length - visible.length;
   const percent = wishes.length === 0 ? 0 : Math.round((done.length / wishes.length) * 100);
   const pickedCount = pickedWishes.size + pickedSubs.size;
@@ -45,6 +62,17 @@ export function Wishlist({ wishes, events, onChanged }: { wishes: WishItem[]; ev
     else next.add(key);
     return next;
   };
+  /** 저장이 안 되면 알리고 화면은 그대로 둔다 */
+  const run = async (action: () => Promise<void>) => {
+    try {
+      await action();
+      onChanged();
+      return true;
+    } catch {
+      toast('저장하지 못했어요. 다시 시도해 주세요.');
+      return false;
+    }
+  };
   const leaveEdit = () => {
     setEditing(false);
     setPickedWishes(new Set());
@@ -52,16 +80,13 @@ export function Wishlist({ wishes, events, onChanged }: { wishes: WishItem[]; ev
   };
   const removePicked = async () => {
     if (pickedCount === 0) return;
-    await repos.wishlist.remove({
-      wishIds: [...pickedWishes],
-      subGoals: [...pickedSubs].map((k) => {
-        const [wishId, subGoalId] = k.split('/');
-        return { wishId, subGoalId };
-      }),
+    const subGoals = [...pickedSubs].map((k) => {
+      const [wishId, subGoalId] = k.split('/');
+      return { wishId, subGoalId };
     });
-    leaveEdit();
-    onChanged();
+    if (await run(() => repos.wishlist.remove({ wishIds: [...pickedWishes], subGoals }))) leaveEdit();
   };
+  const openWish = (id: string) => router.push({ pathname: '/wish/[id]', params: { id } });
   const openGoal = (wishId?: string) => router.push(wishId ? { pathname: '/wish-goal', params: { wishId } } : '/wish-goal');
 
   return (
@@ -94,6 +119,7 @@ export function Wishlist({ wishes, events, onChanged }: { wishes: WishItem[]; ev
           )}
         </View>
 
+        {list.length === 0 ? <Text style={text('regular', 14, 23, colors.gray, { textAlign: 'center', paddingTop: 80 })}>{query ? '찾는 위시가 없어요' : tab === 'todo' ? '같이 하고 싶은 일을 적어볼까요?' : '아직 이룬 일이 없어요'}</Text> : null}
         {visible.map((wish, i) => (
           <WishGroup
             key={wish.id}
@@ -106,13 +132,12 @@ export function Wishlist({ wishes, events, onChanged }: { wishes: WishItem[]; ev
             pickedSubs={pickedSubs}
             onToggleExpand={() => setExpanded((s) => toggleIn(s, wish.id))}
             onToggleDone={async () => {
-              await repos.wishlist.toggleItem(wish.id);
-              onChanged();
+              const saved = await run(() => repos.wishlist.toggleItem(wish.id));
+              // 방금 이뤘으면 '이룬 뒤' 화면으로 축하한다
+              if (saved && !wish.done) openWish(wish.id);
             }}
-            onToggleSub={async (sub) => {
-              await repos.wishlist.toggleSubGoal(wish.id, sub.id);
-              onChanged();
-            }}
+            onToggleSub={(sub) => run(() => repos.wishlist.toggleSubGoal(wish.id, sub.id))}
+            onOpen={() => openWish(wish.id)}
             onPick={() => setPickedWishes((s) => toggleIn(s, wish.id))}
             onPickSub={(sub) => setPickedSubs((s) => toggleIn(s, subKey(wish.id, sub.id)))}
             onEdit={() => openGoal(wish.id)}
@@ -175,6 +200,7 @@ function WishGroup({
   onToggleSub,
   onPick,
   onPickSub,
+  onOpen,
   onEdit,
 }: {
   wish: WishItem;
@@ -189,6 +215,8 @@ function WishGroup({
   onToggleSub: (sub: WishSubGoal) => void;
   onPick: () => void;
   onPickSub: (sub: WishSubGoal) => void;
+  /** 목표 상세(이뤘으면 이룬 뒤) 열기 */
+  onOpen: () => void;
   onEdit: () => void;
 }) {
   const hasSubs = wish.subGoals.length > 0;
@@ -199,10 +227,9 @@ function WishGroup({
       <View style={[styles.wishRow, editing && styles.wishRowEditing, picked && { backgroundColor: colors.redSoft }, open && !editing && { paddingBottom: 6 }]}>
         <Checkbox size={22} checked={wish.done} dimmed={editing} label={`${wish.title} ${wish.done ? '이룸 취소' : '이룸'}`} onPress={editing ? onPick : onToggleDone} />
         <Pressable
-          accessibilityRole={editing || hasSubs ? 'button' : undefined}
-          accessibilityState={editing ? { selected: picked } : hasSubs ? { expanded: open } : undefined}
-          disabled={!editing && !hasSubs}
-          onPress={editing ? onPick : onToggleExpand}
+          accessibilityRole="button"
+          accessibilityState={editing ? { selected: picked } : undefined}
+          onPress={editing ? onPick : onOpen}
           style={styles.wishMain}>
           <View style={styles.wishText}>
             <Text style={text('batang', 15.5, 22, wish.done ? colors.doneText : colors.ink, wish.done ? styles.strike : undefined)}>{wish.title}</Text>
@@ -212,12 +239,12 @@ function WishGroup({
               </View>
             ) : null}
           </View>
-          {!editing && hasSubs ? (
-            <View style={styles.box24}>
-              <Icon name="chevronDown18" size={18} style={open ? { transform: [{ rotate: '180deg' }] } : undefined} />
-            </View>
-          ) : null}
         </Pressable>
+        {!editing && hasSubs ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`${wish.title} 하위 목표`} accessibilityState={{ expanded: open }} hitSlop={12} onPress={onToggleExpand} style={styles.box24}>
+            <Icon name="chevronDown18" size={18} style={open ? { transform: [{ rotate: '180deg' }] } : undefined} />
+          </Pressable>
+        ) : null}
         {editing ? <PencilButton label={`${wish.title} 수정`} onPress={onEdit} /> : null}
       </View>
 

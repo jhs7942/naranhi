@@ -1,26 +1,29 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { NOT_READY, useToast } from '@/components/Toast';
 import { Icon, IconButton } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
 import type { Couple, DateKey, Photo, ScheduleEvent } from '@/data/types';
 import { dayCount, dDay, fmt, today } from '@/lib/date';
 import { pickMemory } from '@/lib/memory';
+import { buildNews } from '@/lib/news';
+import { useSendMiss } from '@/lib/useSendMiss';
 import { colors, shadows, text } from '@/theme/tokens';
 
 type Demo = 'empty' | 'portrait' | 'landscape' | undefined;
 
 /** '보고 싶어' 말풍선이 D-day 아래 12만큼 겹쳐 나온다 */
 const POPOVER_OVERLAP = 12;
+/** '보고 싶어'를 보낸 뒤 하트가 떠 있는 시간. 토스트와 같다 */
+const HEART_MS = 2_000;
 
 export default function HomeScreen() {
   // ?demo=empty|portrait|landscape : 피그마 화면별(홈 1 / 세로 사진 / 가로 사진) 확인용
   const { demo } = useLocalSearchParams<{ demo?: Demo }>();
-  const toast = useToast();
+  const [sendMiss] = useSendMiss();
   const now = today();
 
   // 이번에 보여 준 추억들. 마지막이 지금 화면에 있는 사진이다
@@ -35,6 +38,20 @@ export default function HomeScreen() {
   // 한줄쓰기·일정 추가에서 돌아오면 새 내용 반영
   useFocusEffect(useCallback(() => reload(), [reload]));
 
+  // 종 아이콘의 안 읽은 표시. 홈 화면이 늦게 뜨지 않게 따로 불러온다
+  const { data: hasNews, reload: reloadNews } = useQuery(async (r) => {
+    const [couple, events, entries, notices, notify, read] = await Promise.all([
+      r.couple.getCouple(),
+      r.schedule.listEvents(),
+      r.diary.listEntries(),
+      r.notices.listNotices(),
+      r.settings.getNotify(),
+      r.settings.getNewsRead(),
+    ]);
+    return buildNews({ couple, events, entries, notices, notify, read, now: Date.now() }).some((n) => n.unread);
+  });
+  useFocusEffect(useCallback(() => reloadNews(), [reloadNews]));
+
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = async () => {
     setRefreshing(true);
@@ -44,6 +61,12 @@ export default function HomeScreen() {
 
   const [showEgg, setShowEgg] = useState(false);
   const [ddayHeight, setDdayHeight] = useState(0);
+  const [showHeart, setShowHeart] = useState(false);
+  useEffect(() => {
+    if (!showHeart) return;
+    const timer = setTimeout(() => setShowHeart(false), HEART_MS);
+    return () => clearTimeout(timer);
+  }, [showHeart]);
 
   if (!data) return <SafeAreaView edges={['top']} style={styles.screen} />;
   const { couple, events, photos } = data;
@@ -63,9 +86,11 @@ export default function HomeScreen() {
       <View style={styles.header}>
         <Text style={text('medium', 15, 21, colors.text2)}>{fmt.longDay(now)}</Text>
         <View style={styles.headerIcons}>
-          {/* TODO(7단계): 알림함, TODO(6단계): 설정 화면 연결 */}
-          <IconButton icon="bell" label="알림" box={24} onPress={() => toast(NOT_READY)} />
-          <IconButton icon="settings" label="설정" box={24} onPress={() => toast(NOT_READY)} />
+          <View>
+            <IconButton icon="bell" label={hasNews ? '알림, 안 읽은 소식 있음' : '알림'} box={24} onPress={() => router.push('/news')} />
+            {hasNews ? <View style={styles.newsDot} /> : null}
+          </View>
+          <IconButton icon="settings" label="설정" box={24} onPress={() => router.push('/settings')} />
         </View>
       </View>
 
@@ -84,13 +109,13 @@ export default function HomeScreen() {
         {showEgg ? (
           <MissYouPopover
             top={ddayHeight - POPOVER_OVERLAP}
-            onSend={() => {
+            onSend={async () => {
               setShowEgg(false);
-              // TODO(7단계): 상대에게 '보고 싶어' 푸시를 보내고 하트와 '보고 싶다고 전했어요'를 보여 준다
-              toast(NOT_READY);
+              if (await sendMiss()) setShowHeart(true);
             }}
           />
         ) : null}
+        {showHeart ? <Image source={require('@/assets/figma/sent-heart.png')} style={[styles.sentHeart, { top: ddayHeight - POPOVER_OVERLAP }]} /> : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -237,6 +262,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   header: { height: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 20, paddingRight: 12 },
   headerIcons: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  newsDot: { position: 'absolute', top: 0, right: 0, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.red, pointerEvents: 'none' },
+  sentHeart: { position: 'absolute', right: 40, zIndex: 2, width: 49, height: 49, pointerEvents: 'none' },
   ddaySection: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingTop: 4, paddingBottom: 18, paddingHorizontal: 20 },
   count: { flexDirection: 'row', alignItems: 'flex-end' },
   meet: { alignItems: 'flex-end', paddingTop: 4, paddingBottom: 3, paddingLeft: 12, borderRadius: 10, flexShrink: 1 },

@@ -1,4 +1,4 @@
-import type { Couple, DiaryEntry, MemberId, Photo, ScheduleEvent, WishItem } from '../types';
+import type { Couple, DiaryEntry, MemberId, Notice, Photo, ScheduleEvent, WishItem } from '../types';
 
 /**
  * 피그마 목업과 같은 데이터. 오늘 = 2026-12-03(목), 629일째.
@@ -10,7 +10,7 @@ export const couple: Couple = {
   id: 'couple-1',
   members: [
     { id: 'seo', name: '은서', initial: '은' },
-    { id: 'do', name: '현승', initial: '현' },
+    { id: 'do', name: '현승', initial: '현', birthday: '1999-12-11' },
   ],
   startDate: '2025-03-15',
   meId: 'seo',
@@ -39,6 +39,8 @@ function photo(takenOn: string, opts: Partial<Photo> = {}): Photo {
     height: 1200,
     takenOn,
     kind: 'photo',
+    uploadedBy: 'seo',
+    createdAt: `${takenOn}T21:40:00+09:00`,
     ...opts,
   };
 }
@@ -47,7 +49,7 @@ function photos(takenOn: string, count: number, opts: Partial<Photo> = {}): Phot
 }
 
 // 세로 사진 1장(홈 58:2), 가로 사진 1장(홈 36:2)은 피그마 일러스트 사용
-const cityPortrait = photo('2026-12-02', { source: img.city, width: 960, height: 1280, wishId: 'w-8', caption: '붕어빵 집', captionBy: 'do' });
+const cityPortrait = photo('2026-12-02', { source: img.city, width: 960, height: 1280, wishId: 'w-8', caption: '붕어빵 집', captionBy: 'do', uploadedBy: 'do' });
 const winterLandscape = photo('2026-11-08', { source: img.trees, width: 1480, height: 1000 });
 
 const byDate: Record<string, Photo[]> = {
@@ -140,12 +142,12 @@ export const seedEntries: DiaryEntry[] = [
 ];
 
 export const seedEvents: ScheduleEvent[] = [
-  { id: 'ev-1', date: '2026-12-02', title: '현승이랑 밥먹그러가기', kind: 'normal', allDay: true, remindDaysBefore: 3 },
-  { id: 'ev-2', date: '2026-12-05', title: '붕어빵 먹으러 가기', kind: 'meet', allDay: true, wishId: 'w-3' },
-  { id: 'ev-3', date: '2026-12-11', title: '현승 회사 송년회', kind: 'normal', allDay: true },
-  { id: 'ev-6', date: '2026-12-12', endDate: '2026-12-13', title: '기차 타고 강릉 바다 보러 가기', kind: 'meet', allDay: true, wishId: 'w-2' },
-  { id: 'ev-4', date: '2026-12-19', title: '전시 보러 가기', kind: 'meet', allDay: true },
-  { id: 'ev-5', date: '2026-12-25', title: '크리스마스', kind: 'anniversary', allDay: true },
+  { id: 'ev-1', date: '2026-12-02', title: '현승이랑 밥먹그러가기', kind: 'normal', color: 'blue', allDay: true, remindDaysBefore: 3 },
+  { id: 'ev-2', date: '2026-12-05', title: '붕어빵 먹으러 가기', kind: 'meet', color: 'black', allDay: true, remindDaysBefore: 3, memo: '오후 2시 성수동', wishId: 'w-3' },
+  { id: 'ev-3', date: '2026-12-11', title: '현승 회사 송년회', kind: 'normal', color: 'blue', allDay: true },
+  { id: 'ev-6', date: '2026-12-12', endDate: '2026-12-13', title: '기차 타고 강릉 바다 보러 가기', kind: 'meet', color: 'black', allDay: true, wishId: 'w-2' },
+  { id: 'ev-4', date: '2026-12-19', title: '전시 보러 가기', kind: 'meet', color: 'black', allDay: true },
+  { id: 'ev-5', date: '2026-12-25', title: '크리스마스', kind: 'anniversary', color: 'red', allDay: true },
 ];
 
 /** 위시리스트 (126:2, 131:119). 12개 중 5개 이룸 */
@@ -156,6 +158,8 @@ export const seedWishes: WishItem[] = [
     title: '기차 타고 강릉 바다 보러 가기',
     done: false,
     addedBy: 'do',
+    createdAt: '2026-11-22T20:00:00+09:00',
+    link: 'https://map.naver.com/p/search/강릉 안목해변',
     subGoals: [
       { id: 'w-2-1', title: '기차표 예매하기', done: true, link: 'https://www.korail.com' },
       { id: 'w-2-2', title: '바다 앞 숙소 정하기', done: true, link: 'https://map.naver.com/p/search/강릉 숙소' },
@@ -183,4 +187,12 @@ export const seedWishes: WishItem[] = [
   { id: 'w-10', title: '서로에게 손편지 써주기', done: true, addedBy: 'seo', subGoals: [] },
   { id: 'w-11', title: '한강 야경 보면서 걷기', done: true, addedBy: 'do', subGoals: [] },
   { id: 'w-12', title: '속초 바다 보기', done: true, addedBy: 'seo', subGoals: [] },
+];
+
+/** 알림함 예시 (알림 4) */
+export const seedNotices: Notice[] = [
+  { id: 'nt-1', kind: 'entry', createdAt: '2026-12-02T21:40:00+09:00', entryId: 'en-1' },
+  { id: 'nt-2', kind: 'miss', createdAt: '2026-12-02T21:00:00+09:00' },
+  { id: 'nt-3', kind: 'heart', createdAt: '2026-12-02T23:20:00+09:00', entryId: 'en-2' },
+  { id: 'nt-4', kind: 'photo_deleted', createdAt: '2026-12-01T19:00:00+09:00', date: '2026-11-30' },
 ];

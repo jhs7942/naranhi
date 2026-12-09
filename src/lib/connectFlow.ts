@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import { router, type Href } from 'expo-router';
 import { Share } from 'react-native';
 
+import type { Repositories } from '@/data/repositories';
 import type { InviteStatus } from '@/data/types';
 
 /** 쌓인 연결 화면을 모두 걷어 내고 옮긴다. 뒤로 가기로 연결 화면에 되돌아가지 않는다 */
@@ -24,7 +25,16 @@ let skipped = false;
 export const skipConnect = () => {
   skipped = true;
 };
-export const isConnectSkipped = () => skipped;
+const isConnectSkipped = () => skipped;
+
+/** 아직 혼자면 이어서 할 커플 연결 화면, 이미 연결됐거나 미뤘으면 undefined (내 생일 → 처음 만난 날 → 내 초대 코드) */
+export async function nextConnectStep(repos: Repositories): Promise<Href | undefined> {
+  const [couple, birthday] = await Promise.all([repos.couple.getCouple(), repos.couple.getMyBirthday()]);
+  if (couple.members.length >= 2 || isConnectSkipped()) return undefined;
+  // 전에 하다 만 단계부터 이어서 보여 준다
+  if (!birthday) return '/connect/birthday';
+  return couple.startDate ? '/connect/invite' : '/connect/start-date';
+}
 
 /** 연결 상태가 나빠 코드를 확인하지 못했을 때 */
 export const CHECK_FAILED = '확인하지 못했어요.\n잠시 뒤 다시 시도해 주세요.';

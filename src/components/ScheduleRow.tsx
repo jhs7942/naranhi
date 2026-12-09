@@ -1,23 +1,19 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { DateKey, ScheduleEvent, ScheduleKind } from '@/data/types';
+import type { DateKey, ScheduleColor, ScheduleEvent } from '@/data/types';
 import { dDay, fmt, weekday } from '@/lib/date';
 import { colors, text } from '@/theme/tokens';
 import { Icon } from './ui';
 
-const TAG: Partial<Record<ScheduleKind, { label: string; bg: string; fg: string }>> = {
-  meet: { label: '만나는 날', bg: colors.do.bg, fg: colors.do.fg },
-  anniversary: { label: '기념일', bg: colors.redSoft, fg: colors.red },
+/** 일정 색. 검정은 '만나는 날'이고 나머지는 정해진 뜻이 없다 */
+export const EVENT_COLORS: Record<ScheduleColor, string> = {
+  black: colors.ink,
+  blue: colors.do.fg,
+  red: colors.red,
+  green: colors.green,
 };
 
-export const MARKER_COLOR: Record<ScheduleKind, string> = {
-  meet: colors.ink,
-  normal: colors.gray,
-  anniversary: colors.red,
-};
-
-export function ScheduleRow({ event, today, divider, showTag = true, onPress }: { event: ScheduleEvent; today: DateKey; divider?: boolean; showTag?: boolean; onPress?: () => void }) {
-  const tag = showTag ? TAG[event.kind] : undefined;
+export function ScheduleRow({ event, today, divider, onPress }: { event: ScheduleEvent; today: DateKey; divider?: boolean; onPress?: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -33,11 +29,6 @@ export function ScheduleRow({ event, today, divider, showTag = true, onPress }: 
         <Text numberOfLines={1} style={[text('regular', 15, 21), { flexShrink: 1 }]}>
           {event.title}
         </Text>
-        {tag ? (
-          <View style={[styles.tag, { backgroundColor: tag.bg }]}>
-            <Text style={text('bold', 10.5, 14.7, tag.fg)}>{tag.label}</Text>
-          </View>
-        ) : null}
       </View>
       <Text style={text('bold', 14, 19.6, colors.text2)}>{dDay(today, event.date)}</Text>
     </Pressable>
@@ -49,5 +40,4 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   date: { width: 58, flexDirection: 'row', alignItems: 'baseline', gap: 5 },
   title: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  tag: { borderRadius: 6, paddingHorizontal: 6, height: 19, justifyContent: 'center' },
 });

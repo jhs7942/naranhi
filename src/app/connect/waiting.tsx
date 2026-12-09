@@ -14,7 +14,7 @@ const POLL_MS = 5_000;
 
 /**
  * 커플 연결 4 · 연결 대기. 화면을 열어 두면 연결되는 즉시 완료 화면으로 넘어간다.
- * TODO(7단계): '알림으로 알려드릴게요'는 푸시 알림을 붙여야 실제로 온다
+ * TODO(push): '알림으로 알려드릴게요'는 푸시 서버를 붙여야 앱을 닫아 둔 동안에도 온다
  */
 export default function WaitingScreen() {
   const repos = useRepositories();
