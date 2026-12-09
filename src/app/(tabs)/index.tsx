@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BURST_MS, BURST_SIZE, SentHeartBurst } from '@/components/SentHeartBurst';
 import { Icon, IconButton } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
 import type { Couple, DateKey, Photo, ScheduleEvent } from '@/data/types';
@@ -17,8 +18,9 @@ type Demo = 'empty' | 'portrait' | 'landscape' | undefined;
 
 /** '보고 싶어' 말풍선이 D-day 아래 12만큼 겹쳐 나온다 */
 const POPOVER_OVERLAP = 12;
-/** '보고 싶어'를 보낸 뒤 하트가 떠 있는 시간. 토스트와 같다 */
-const HEART_MS = 2_000;
+/** 보낸 하트의 가운데 위치: 오른쪽에서 64.5, 말풍선 자리 위쪽에서 24.5 (피그마 49 크기 하트 기준) */
+const HEART_RIGHT = 64.5;
+const HEART_TOP = 24.5;
 /** 폴라로이드 흰 테두리: 위와 양옆, 글귀가 들어가는 아래 */
 const FRAME = 14;
 const FRAME_BOTTOM = 72;
@@ -67,7 +69,7 @@ export default function HomeScreen() {
   const [showHeart, setShowHeart] = useState(false);
   useEffect(() => {
     if (!showHeart) return;
-    const timer = setTimeout(() => setShowHeart(false), HEART_MS);
+    const timer = setTimeout(() => setShowHeart(false), BURST_MS);
     return () => clearTimeout(timer);
   }, [showHeart]);
 
@@ -118,7 +120,12 @@ export default function HomeScreen() {
             }}
           />
         ) : null}
-        {showHeart ? <Image source={require('@/assets/figma/sent-heart.png')} style={[styles.sentHeart, { top: ddayHeight - POPOVER_OVERLAP }]} /> : null}
+        {showHeart ? (
+          // 하트 효과 상자의 한가운데가 원래 하트 자리에 오도록 놓는다
+          <View style={[styles.sentHeart, { right: HEART_RIGHT - BURST_SIZE / 2, top: ddayHeight - POPOVER_OVERLAP + HEART_TOP - BURST_SIZE / 2 }]}>
+            <SentHeartBurst />
+          </View>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -273,7 +280,7 @@ const styles = StyleSheet.create({
   header: { height: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 20, paddingRight: 12 },
   headerIcons: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   newsDot: { position: 'absolute', top: 0, right: 0, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.red, pointerEvents: 'none' },
-  sentHeart: { position: 'absolute', right: 40, zIndex: 2, width: 49, height: 49, pointerEvents: 'none' },
+  sentHeart: { position: 'absolute', zIndex: 3, pointerEvents: 'none' },
   ddaySection: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingTop: 4, paddingBottom: 18, paddingHorizontal: 20 },
   count: { flexDirection: 'row', alignItems: 'flex-end' },
   meet: { alignItems: 'flex-end', paddingTop: 4, paddingBottom: 3, paddingLeft: 12, borderRadius: 10, flexShrink: 1 },
