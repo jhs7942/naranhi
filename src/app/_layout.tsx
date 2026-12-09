@@ -8,11 +8,14 @@ import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { NewsBanner, NotificationOpener } from '@/components/NewsBanner';
+import { ToastProvider } from '@/components/Toast';
 import { DataProvider, useRepositories } from '@/data/DataProvider';
-import { isConnectSkipped } from '@/lib/connectFlow';
+import { nextConnectStep } from '@/lib/connectFlow';
 import { colors } from '@/theme/tokens';
 
 SplashScreen.preventAutoHideAsync();
@@ -48,7 +51,9 @@ export default function RootLayout() {
       <AuthProvider>
         <DataProvider>
           <StatusBar style="dark" />
-          <RootStack />
+          <ToastProvider>
+            <RootStack />
+          </ToastProvider>
         </DataProvider>
       </AuthProvider>
     </SafeAreaProvider>
@@ -59,17 +64,17 @@ function RootStack() {
   const { status } = useAuth();
   const repos = useRepositories();
 
-  // 로그인했는데 아직 혼자면 커플 연결 화면부터 보여 준다 (처음 만난 날 → 내 초대 코드)
+  // 계정 삭제를 요청했으면 취소할지 먼저 묻고, 아직 혼자면 커플 연결 화면부터 보여 준다
   useEffect(() => {
     if (status !== 'signedIn') return;
     let alive = true;
-    repos.couple
-      .getCouple()
-      .then((couple) => {
-        if (!alive || couple.members.length >= 2 || isConnectSkipped()) return;
-        router.replace(couple.startDate ? '/connect/invite' : '/connect/start-date');
-      })
-      .catch(() => undefined);
+    const start = async () => {
+      // 확인하지 못하면(인터넷 없음 등) 삭제 요청이 없는 것으로 보고 넘어간다
+      const deletion = await repos.couple.getAccountDeletion().catch(() => undefined);
+      const first = deletion ? '/restore' : await nextConnectStep(repos);
+      if (alive && first) router.replace(first);
+    };
+    start().catch(() => undefined);
     return () => {
       alive = false;
     };
@@ -80,24 +85,45 @@ function RootStack() {
   const needsLogin = status === 'signedOut';
 
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.white } }}>
-      <Stack.Protected guard={needsLogin}>
-        <Stack.Screen name="login" />
-      </Stack.Protected>
-      <Stack.Protected guard={!needsLogin}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="compose" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
-        <Stack.Screen name="record/[date]" />
-        <Stack.Screen name="diary-book" />
-        {/* 바텀시트: 아래 화면이 어둡게 비쳐 보이도록 투명 모달로 띄운다 */}
-        <Stack.Screen name="wish-goal" options={sheetOptions} />
-        <Stack.Screen name="schedule-add" options={sheetOptions} />
-        <Stack.Screen name="connect/start-date" />
-        <Stack.Screen name="connect/invite" />
-        <Stack.Screen name="connect/code" />
-        <Stack.Screen name="connect/waiting" />
-        <Stack.Screen name="connect/done" options={{ gestureEnabled: false }} />
-      </Stack.Protected>
-    </Stack>
+    <>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.white } }}>
+        <Stack.Protected guard={needsLogin || status === 'mock'}>
+          <Stack.Screen name="login" />
+        </Stack.Protected>
+        <Stack.Protected guard={!needsLogin}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="compose" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="record/[date]" />
+          <Stack.Screen name="diary-book" />
+          <Stack.Screen name="story/[id]" />
+          <Stack.Screen name="photo/[id]" />
+          <Stack.Screen name="event/[id]" />
+          <Stack.Screen name="wish/[id]" />
+          <Stack.Screen name="news" />
+          <Stack.Screen name="restore" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="settings/index" />
+          <Stack.Screen name="settings/profile" />
+          <Stack.Screen name="settings/partner" />
+          <Stack.Screen name="settings/notify" />
+          <Stack.Screen name="settings/export" />
+          <Stack.Screen name="settings/disconnect" />
+          <Stack.Screen name="settings/delete" />
+          {/* 바텀시트: 아래 화면이 어둡게 비쳐 보이도록 투명 모달로 띄운다 */}
+          <Stack.Screen name="wish-goal" options={sheetOptions} />
+          <Stack.Screen name="schedule-add" options={sheetOptions} />
+          <Stack.Screen name="photo-caption" options={sheetOptions} />
+          <Stack.Screen name="connect/nickname" />
+          <Stack.Screen name="connect/birthday" />
+          <Stack.Screen name="connect/start-date" />
+          <Stack.Screen name="connect/invite" />
+          <Stack.Screen name="connect/code" />
+          <Stack.Screen name="connect/request" />
+          <Stack.Screen name="connect/waiting" />
+          <Stack.Screen name="connect/done" options={{ gestureEnabled: false }} />
+        </Stack.Protected>
+      </Stack>
+      {needsLogin ? null : <NewsBanner />}
+      {needsLogin || Platform.OS === 'web' ? null : <NotificationOpener />}
+    </>
   );
 }

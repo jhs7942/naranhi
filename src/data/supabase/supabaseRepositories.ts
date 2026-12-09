@@ -2,9 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import * as Crypto from 'expo-crypto';
 
-import { createSchedule, createSettingsStore, createWishlist } from '../mock/mockRepositories';
+import { toKey } from '@/lib/date';
+import { pendingPhotoFile, pendingPhotoUri, readPendingPhoto, removePendingPhoto } from '@/lib/photoFile';
+import { createSettingsStore } from '../mock/mockRepositories';
 import type { Repositories } from '../repositories';
-import type { Couple, DateKey, DiaryEntry, InviteStatus, Member, MemberId, NewDiaryEntry } from '../types';
+import type { Couple, DateKey, DiaryEntry, FourCutLayout, InviteStatus, Member, MemberId, NewDiaryEntry, Photo, PhotoKind } from '../types';
+import { createSupabaseShared } from './supabaseShared';
 
 /** 앱의 두 자리. 커플에 먼저 들어온 사람이 첫 자리다 */
 const SLOTS: MemberId[] = ['seo', 'do'];
@@ -12,15 +15,37 @@ const SLOTS: MemberId[] = ['seo', 'do'];
 const SYNC_INTERVAL_MS = 10_000;
 /** 네트워크가 느릴 때 화면이 멈추지 않도록 동기화를 기다리는 최대 시간 */
 const SYNC_WAIT_MS = 5_000;
+/** 비공개 사진을 볼 수 있는 주소의 유효 시간. 절반이 지나면 새로 받는다 */
+const PHOTO_URL_SECONDS = 24 * 3600;
+
+/** 기기에 기억하는 사진. 화면에 줄 때 source를 만들어 붙인다 */
+type LocalPhoto = Omit<Photo, 'source'> & {
+  /** 서버 보관함 안의 경로 */
+  path: string;
+  /** 아직 올리지 않은 사진의 기기 파일 이름 */
+  file?: string;
+  url?: string;
+  /** url을 받은 시각 */
+  urlAt?: number;
+};
 
 type OutboxItem =
-  | { op: 'createEntry'; entryId: string; date: DateKey; body: string; createdAt: string }
+  | { op: 'createEntry'; entryId: string; date: DateKey; body: string; createdAt: string; photoIds?: string[] }
+  | { op: 'addPhoto'; entryId?: undefined; photo: LocalPhoto }
+  | { op: 'updateEntry'; entryId: string; body: string }
+  | { op: 'deleteEntry'; entryId: string }
   | { op: 'setHeart'; entryId: string; on: boolean };
 
 interface CoupleCache {
   couple: Couple;
   /** 사용자 uuid → 자리 */
   slotByUser: Record<string, MemberId>;
+}
+
+interface SavedBirthday {
+  date: DateKey;
+  /** 서버에 올렸는지 */
+  sent: boolean;
 }
 
 interface MemberRow {
@@ -32,6 +57,29 @@ interface ProfileRow {
   id: string;
   name: string;
   initial: string;
+  /** 서버에 생일 칸이 생기기 전에는 없다 */
+  birthday?: string | null;
+}
+interface PhotoRow {
+  id: string;
+  uploaded_by: string;
+  storage_path: string;
+  width: number;
+  height: number;
+  taken_on: string;
+  kind: PhotoKind;
+  four_cut_layout: FourCutLayout | null;
+  favorite: boolean;
+  created_at: string;
+  /** 아래 셋은 docs/sql/2026-12-09-shared-content.sql 적용 뒤에 생긴다 */
+  caption?: string | null;
+  caption_by?: string | null;
+  wish_id?: string | null;
+}
+interface EntryPhotoRow {
+  entry_id: string;
+  photo_id: string;
+  position: number;
 }
 interface EntryRow {
   id: string;
@@ -68,13 +116,16 @@ function fail(what: string, error: { message: string } | null): asserts error is
  * Supabase에 연결된 저장소.
  * - 일기는 기기(AsyncStorage)에 먼저 쓰고 outbox로 서버에 올린다. 네트워크가 없어도 쓰기는 성공한다.
  * - 받아 올 때는 커플의 일기와 하트를 통째로 다시 읽는다. 올리지 못한 글은 기기에 그대로 둔다.
- * - 사진·일정·위시리스트는 아직 서버에 연결하지 않았다. 빈 상태로 시작하고 기기 안에서만 동작한다.
+ * - 사진도 기기에 먼저 저장하고 outbox로 올린다. 글귀·별표·삭제는 서버에 바로 한다.
+ * - 일정·위시리스트·알림은 supabaseShared.ts에 있다.
  */
 export function createSupabaseRepositories(client: SupabaseClient, userId: string): Repositories {
   // 계정마다 따로 저장한다. 다른 계정으로 로그인해도 섞이지 않는다
   const KEY_COUPLE = `naranhi/u/${userId}/couple`;
   const KEY_ENTRIES = `naranhi/u/${userId}/diary/entries`;
+  const KEY_PHOTOS = `naranhi/u/${userId}/photos`;
   const KEY_OUTBOX = `naranhi/u/${userId}/sync/outbox`;
+  const KEY_BIRTHDAY = `naranhi/u/${userId}/birthday`;
 
   let lastSyncAt = 0;
   let running: Promise<void> | undefined;
@@ -90,7 +141,7 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
 
     const [coupleRes, profileRes] = await Promise.all([
       client.from('couples').select('id,start_date').eq('id', mine.couple_id).single(),
-      client.from('profiles').select('id,name,initial').in('id', inCouple.map((r) => r.user_id)),
+      client.from('profiles').select('*').in('id', inCouple.map((r) => r.user_id)),
     ]);
     fail('커플', coupleRes.error);
     fail('프로필', profileRes.error);
@@ -100,7 +151,7 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
     const list: Member[] = inCouple.map((row, i) => {
       slotByUser[row.user_id] = SLOTS[i];
       const profile = profiles.find((p) => p.id === row.user_id);
-      return { id: SLOTS[i], name: profile?.name ?? '사용자', initial: profile?.initial ?? '사' };
+      return { id: SLOTS[i], name: profile?.name ?? '사용자', initial: profile?.initial ?? '사', birthday: profile?.birthday ?? undefined };
     });
     const couple: Couple = {
       id: mine.couple_id,
@@ -124,23 +175,67 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
     }
   }
 
+  /** 파일을 먼저 올리고 사진 행을 만든다. 중간에 끊겨도 다시 하면 이어진다 */
+  async function pushPhoto(coupleId: string, photo: LocalPhoto) {
+    const bytes = photo.file ? await readPendingPhoto(photo.file) : undefined;
+    if (!bytes) return; // 기기에서 파일이 사라졌다. 여기서 멈추면 뒤의 글까지 못 올라가므로 넘어간다
+    const uploaded = await client.storage.from('photos').upload(photo.path, bytes, { contentType: 'image/jpeg' });
+    // 409 = 지난번에 파일까지는 올라갔다
+    const status = (uploaded.error as { statusCode?: string | number } | null)?.statusCode;
+    if (String(status) !== '409') fail('사진 올리기', uploaded.error);
+    const { error } = await client.from('photos').upsert(
+      {
+        id: photo.id,
+        couple_id: coupleId,
+        uploaded_by: userId,
+        storage_path: photo.path,
+        width: photo.width,
+        height: photo.height,
+        taken_on: photo.takenOn,
+        kind: photo.kind,
+        four_cut_layout: photo.fourCutLayout ?? null,
+        created_at: photo.createdAt,
+      },
+      { onConflict: 'id', ignoreDuplicates: true },
+    );
+    fail('사진 저장', error);
+    // 위시 칸은 서버 수정 뒤에 생긴다. 잇지 못해도 사진은 남긴다
+    if (photo.wishId) await client.from('photos').update({ wish_id: photo.wishId }).eq('id', photo.id);
+  }
+
   async function pushOutbox(coupleId: string) {
     const outbox = await readJson<OutboxItem[]>(KEY_OUTBOX, []);
     let sent = 0;
     try {
       for (const item of outbox) {
-        if (item.op === 'createEntry') {
+        if (item.op === 'addPhoto') {
+          await pushPhoto(coupleId, item.photo);
+        } else if (item.op === 'createEntry') {
           // 같은 글을 다시 올려도 (author_id, client_id) 유일 제약으로 한 행만 남는다
           const { error } = await client.from('diary_entries').upsert(
             { id: item.entryId, client_id: item.entryId, couple_id: coupleId, author_id: userId, date: item.date, body: item.body, created_at: item.createdAt },
             { onConflict: 'author_id,client_id', ignoreDuplicates: true },
           );
           fail('일기 올리기', error);
+          for (const [position, photoId] of (item.photoIds ?? []).entries()) {
+            const link = await client
+              .from('diary_entry_photos')
+              .upsert({ entry_id: item.entryId, photo_id: photoId, couple_id: coupleId, position }, { onConflict: 'entry_id,photo_id', ignoreDuplicates: true });
+            // 그사이 사진을 지웠으면 이을 곳이 없다. 글은 그대로 올린다
+            if (link.error?.code !== '23503') fail('사진 잇기', link.error);
+          }
+        } else if (item.op === 'updateEntry') {
+          const { error } = await client.from('diary_entries').update({ body: item.body }).eq('id', item.entryId).eq('author_id', userId);
+          fail('일기 고치기', error);
+        } else if (item.op === 'deleteEntry') {
+          const { error } = await client.from('diary_entries').delete().eq('id', item.entryId).eq('author_id', userId);
+          fail('일기 지우기', error);
         } else if (item.on) {
           const { error } = await client
             .from('diary_hearts')
             .upsert({ entry_id: item.entryId, user_id: userId, couple_id: coupleId }, { onConflict: 'entry_id,user_id', ignoreDuplicates: true });
-          fail('하트 올리기', error);
+          // 그사이 상대가 글을 지웠으면 하트를 달 곳이 없다. 여기서 멈추면 뒤의 글까지 못 올라가므로 넘어간다
+          if (error?.code !== '23503') fail('하트 올리기', error);
         } else {
           const { error } = await client.from('diary_hearts').delete().eq('entry_id', item.entryId).eq('user_id', userId);
           fail('하트 지우기', error);
@@ -157,33 +252,111 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
   }
 
   async function pull(slotByUser: Record<string, MemberId>) {
-    const [entryRes, heartRes] = await Promise.all([
+    const [entryRes, heartRes, photoRes, linkRes] = await Promise.all([
       client.from('diary_entries').select('id,author_id,date,body,created_at'),
       client.from('diary_hearts').select('entry_id,user_id'),
+      client.from('photos').select('*'),
+      client.from('diary_entry_photos').select('entry_id,photo_id,position').order('position'),
     ]);
     fail('일기 받기', entryRes.error);
     fail('하트 받기', heartRes.error);
+    fail('사진 받기', photoRes.error);
+    fail('사진 연결 받기', linkRes.error);
+    await savePhotos((photoRes.data ?? []) as PhotoRow[], slotByUser);
+    const photoIdsByEntry = new Map<string, string[]>();
+    for (const link of (linkRes.data ?? []) as EntryPhotoRow[]) photoIdsByEntry.set(link.entry_id, [...(photoIdsByEntry.get(link.entry_id) ?? []), link.photo_id]);
     const hearts = (heartRes.data ?? []) as HeartRow[];
     const remote: DiaryEntry[] = ((entryRes.data ?? []) as EntryRow[]).flatMap((row) => {
       const authorId = slotByUser[row.author_id];
       if (!authorId) return []; // 구성원 정보가 아직 갱신되지 않은 글. 다음 동기화 때 보인다
       const heartedBy = hearts.filter((h) => h.entry_id === row.id).flatMap((h) => slotByUser[h.user_id] ?? []);
-      return [{ id: row.id, date: row.date, authorId, body: row.body, createdAt: row.created_at, photoIds: [], heartedBy, syncState: 'synced' as const }];
+      return [{ id: row.id, date: row.date, authorId, body: row.body, createdAt: row.created_at, photoIds: photoIdsByEntry.get(row.id) ?? [], heartedBy, syncState: 'synced' as const }];
     });
 
-    // 아직 올리지 못한 글과, 올리지 못한 하트 변경은 기기 쪽 상태를 유지한다
+    // 아직 올리지 못한 글과, 올리지 못한 수정·삭제·하트 변경은 기기 쪽 상태를 유지한다
     const [local, outbox] = await Promise.all([readJson<DiaryEntry[]>(KEY_ENTRIES, []), readJson<OutboxItem[]>(KEY_OUTBOX, [])]);
     const remoteIds = new Set(remote.map((e) => e.id));
     const pendingIds = new Set(outbox.filter((i) => i.op === 'createEntry').map((i) => i.entryId));
     const unsent = local.filter((e) => pendingIds.has(e.id) && !remoteIds.has(e.id));
     const me = slotByUser[userId];
-    const merged = [...remote, ...unsent].map((entry) => {
+    const deletedIds = new Set(outbox.filter((i) => i.op === 'deleteEntry').map((i) => i.entryId));
+    const merged = [...remote, ...unsent].filter((e) => !deletedIds.has(e.id)).map((original) => {
+      const edit = outbox.findLast((i) => i.op === 'updateEntry' && i.entryId === original.id);
+      const entry = edit?.op === 'updateEntry' ? { ...original, body: edit.body } : original;
       const change = outbox.findLast((i) => i.op === 'setHeart' && i.entryId === entry.id);
       if (!change || change.op !== 'setHeart') return entry;
       const others = entry.heartedBy.filter((m) => m !== me);
       return { ...entry, heartedBy: change.on ? [...others, me] : others };
     });
     await AsyncStorage.setItem(KEY_ENTRIES, JSON.stringify(merged));
+  }
+
+  /** 서버의 사진 목록을 기기에 저장한다. 비공개 보관함이라 볼 수 있는 주소를 함께 받는다 */
+  async function savePhotos(rows: PhotoRow[], slotByUser: Record<string, MemberId>) {
+    const before = new Map((await readJson<LocalPhoto[]>(KEY_PHOTOS, [])).map((p) => [p.id, p]));
+    const now = Date.now();
+    const isFresh = (p?: LocalPhoto) => !!p?.url && now - (p.urlAt ?? 0) < (PHOTO_URL_SECONDS * 1000) / 2;
+    const stale = rows.filter((row) => !isFresh(before.get(row.id))).map((row) => row.storage_path);
+    const urls = new Map<string, string>();
+    if (stale.length > 0) {
+      const { data, error } = await client.storage.from('photos').createSignedUrls(stale, PHOTO_URL_SECONDS);
+      fail('사진 주소', error);
+      for (const item of data ?? []) if (item.path && item.signedUrl) urls.set(item.path, item.signedUrl);
+    }
+    const remote = rows.map((row): LocalPhoto => {
+      const old = before.get(row.id);
+      const url = urls.get(row.storage_path);
+      return {
+        id: row.id,
+        path: row.storage_path,
+        width: row.width,
+        height: row.height,
+        takenOn: row.taken_on,
+        kind: row.kind,
+        fourCutLayout: row.four_cut_layout ?? undefined,
+        favorite: row.favorite,
+        uploadedBy: slotByUser[row.uploaded_by],
+        createdAt: row.created_at,
+        caption: row.caption ?? undefined,
+        captionBy: row.caption_by ? slotByUser[row.caption_by] : undefined,
+        wishId: row.wish_id ?? undefined,
+        url: url ?? old?.url,
+        urlAt: url ? now : old?.urlAt,
+      };
+    });
+    // 주소를 받는 사이에 새로 고른 사진이 있을 수 있어 기기 목록을 다시 읽는다
+    const [latest, outbox] = await Promise.all([readJson<LocalPhoto[]>(KEY_PHOTOS, []), readJson<OutboxItem[]>(KEY_OUTBOX, [])]);
+    const remoteIds = new Set(remote.map((p) => p.id));
+    const waiting = new Set(outbox.flatMap((i) => (i.op === 'addPhoto' ? [i.photo.id] : [])));
+    await AsyncStorage.setItem(KEY_PHOTOS, JSON.stringify([...remote, ...latest.filter((p) => waiting.has(p.id) && !remoteIds.has(p.id))]));
+    // 서버에 올라간 사진의 기기 파일은 더 필요 없다
+    for (const p of latest) if (p.file && remoteIds.has(p.id)) removePendingPhoto(p.file);
+  }
+
+  /** 최신 순. cacheKey 덕분에 주소가 바뀌거나 인터넷이 없어도 한 번 본 사진은 보인다 */
+  async function localPhotos(): Promise<Photo[]> {
+    const list = await readJson<LocalPhoto[]>(KEY_PHOTOS, []);
+    return list
+      .map(({ path, file, url, urlAt: _urlAt, ...photo }): Photo => ({ ...photo, source: file ? { uri: pendingPhotoUri(file) } : { uri: url, cacheKey: path } }))
+      .sort((a, b) => (a.takenOn !== b.takenOn ? (a.takenOn < b.takenOn ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1));
+  }
+
+  /** 서버에 있는 사진만 글귀·별표·삭제를 할 수 있다. 아직 기기에만 있으면 먼저 올려 본다 */
+  async function uploadedPhoto(photoId: string): Promise<LocalPhoto> {
+    const find = async () => (await readJson<LocalPhoto[]>(KEY_PHOTOS, [])).find((p) => p.id === photoId);
+    let photo = await find();
+    if (photo?.file) {
+      await syncQuietly(true);
+      photo = await find();
+    }
+    if (!photo || photo.file) throw new Error('사진이 아직 올라가지 않았어요');
+    return photo;
+  }
+
+  /** 기기에 저장한 사진 한 장을 바꾼다. null이면 뺀다 */
+  async function patchPhoto(photoId: string, change: Partial<LocalPhoto> | null) {
+    const list = await readJson<LocalPhoto[]>(KEY_PHOTOS, []);
+    await AsyncStorage.setItem(KEY_PHOTOS, JSON.stringify(change ? list.map((p) => (p.id === photoId ? { ...p, ...change } : p)) : list.filter((p) => p.id !== photoId)));
   }
 
   /** outbox를 먼저 올리고 받아 온다. 동시에 한 번만 돈다 */
@@ -212,17 +385,60 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
     return (await readJson<DiaryEntry[]>(KEY_ENTRIES, [])).sort(byNewest);
   }
 
-  async function enqueue(change: (outbox: OutboxItem[]) => OutboxItem[], entries: DiaryEntry[]) {
+  /** 기기의 글을 바꾸고 할 일을 outbox 끝에 더한다. 올리는 중에 앞 항목을 건드리면 순서가 어긋나므로 더하기만 한다 */
+  async function enqueue(item: OutboxItem, entries: DiaryEntry[]) {
     const outbox = await readJson<OutboxItem[]>(KEY_OUTBOX, []);
     // 글과 outbox를 한 번에 쓴다
     await AsyncStorage.multiSet([
       [KEY_ENTRIES, JSON.stringify(entries)],
-      [KEY_OUTBOX, JSON.stringify(change(outbox))],
+      [KEY_OUTBOX, JSON.stringify([...outbox, item])],
     ]);
   }
 
+  /** 기기에만 있는 생일을 서버에 올린다. 서버에 생일 칸이 아직 없거나 연결이 안 되면 다음 실행 때 다시 올린다 */
+  async function pushBirthday() {
+    const saved = await readJson<SavedBirthday | null>(KEY_BIRTHDAY, null);
+    if (!saved || saved.sent) return;
+    const { error } = await client.from('profiles').update({ birthday: saved.date }).eq('id', userId);
+    if (error) return;
+    // 올리는 사이에 다시 바꿨으면 그 값은 아직 올라가지 않은 것으로 둔다
+    const latest = await readJson<SavedBirthday | null>(KEY_BIRTHDAY, null);
+    if (latest?.date === saved.date) await AsyncStorage.setItem(KEY_BIRTHDAY, JSON.stringify({ date: saved.date, sent: true }));
+  }
+
+  /** 커플이 바뀌면 이 기기에 남은 둘의 기록을 지운다. 아직 올리지 못한 내 글(outbox)은 남긴다 */
+  async function clearShared() {
+    const outbox = await readJson<OutboxItem[]>(KEY_OUTBOX, []);
+    const myUnsent = new Set(outbox.flatMap((i) => (i.op === 'createEntry' ? [i.entryId] : i.op === 'addPhoto' ? [i.photo.id] : [])));
+    const [entries, photos] = await Promise.all([readJson<DiaryEntry[]>(KEY_ENTRIES, []), readJson<LocalPhoto[]>(KEY_PHOTOS, [])]);
+    await AsyncStorage.multiSet([
+      [KEY_ENTRIES, JSON.stringify(entries.filter((e) => myUnsent.has(e.id)))],
+      [KEY_PHOTOS, JSON.stringify(photos.filter((p) => myUnsent.has(p.id)))],
+    ]);
+    await AsyncStorage.removeItem(KEY_COUPLE);
+    await shared.clear();
+    lastSyncAt = 0;
+  }
+
+  const shared = createSupabaseShared(client, userId, loadCouple);
+
   return {
     couple: {
+      async getMyBirthday() {
+        const saved = await readJson<SavedBirthday | null>(KEY_BIRTHDAY, null);
+        if (saved) {
+          pushBirthday().catch(() => undefined);
+          return saved.date;
+        }
+        // 다른 기기에서 넣었을 수 있다. 서버에 생일 칸이 아직 없으면 오류가 나므로 없는 것으로 본다
+        const { data, error } = await client.from('profiles').select('birthday').eq('id', userId).maybeSingle();
+        if (error) return undefined;
+        return (data as { birthday: string | null } | null)?.birthday ?? undefined;
+      },
+      async setBirthday(date) {
+        await AsyncStorage.setItem(KEY_BIRTHDAY, JSON.stringify({ date, sent: false }));
+        pushBirthday().catch(() => undefined);
+      },
       getCouple: async () => (await loadCouple()).couple,
       async setStartDate(date) {
         const { couple } = await loadCouple();
@@ -236,10 +452,12 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
         return { code: row.code, expiresAt: row.expires_at };
       },
       async previewInvite(code) {
-        const { data, error } = await client.rpc('preview_invite', { p_code: code });
+        let { data, error } = await client.rpc('preview_invite_with_date', { p_code: code });
+        // 서버 수정(docs/sql/2026-12-09-couple-connect.sql) 전이면 새 함수가 없다. 날짜 없이 기존 함수를 쓴다
+        if (error?.code === 'PGRST202') ({ data, error } = await client.rpc('preview_invite', { p_code: code }));
         fail('코드 확인', error);
-        const row = (data as { status: InviteStatus; inviter_name: string | null }[])[0];
-        return { status: row?.status ?? 'not_found', inviterName: row?.inviter_name ?? undefined };
+        const row = (data as { status: InviteStatus; inviter_name: string | null; start_date?: string | null }[])[0];
+        return { status: row?.status ?? 'not_found', inviterName: row?.inviter_name ?? undefined, startDate: row?.start_date ?? undefined };
       },
       async redeemInvite(code) {
         const { data, error } = await client.rpc('redeem_invite', { p_code: code });
@@ -252,6 +470,32 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
       async cancelInvite() {
         const { error } = await client.rpc('cancel_invite');
         fail('초대 취소', error);
+      },
+      async setName(name) {
+        const { error } = await client.from('profiles').update({ name, initial: Array.from(name)[0] }).eq('id', userId);
+        fail('이름 저장', error);
+      },
+      async disconnect() {
+        const { error } = await client.rpc('disconnect_couple');
+        fail('연결 해제', error);
+        // 함께 쓰던 기록을 이 기기에서도 비운다. 남은 내 기록은 다음 동기화 때 다시 받는다
+        await clearShared();
+      },
+      async requestAccountDeletion() {
+        const { error } = await client.rpc('request_account_deletion');
+        fail('계정 삭제', error);
+        await clearShared();
+      },
+      async getAccountDeletion() {
+        const { data, error } = await client.rpc('get_account_deletion_status');
+        fail('계정 상태', error);
+        const row = (Array.isArray(data) ? data[0] : data) as { pending: boolean; scheduled_for: string | null } | undefined;
+        return row?.pending && row.scheduled_for ? { scheduledFor: toKey(new Date(row.scheduled_for)) } : undefined;
+      },
+      async cancelAccountDeletion() {
+        const { error } = await client.rpc('cancel_account_deletion');
+        fail('삭제 취소', error);
+        lastSyncAt = 0;
       },
     },
     diary: {
@@ -270,17 +514,27 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
           authorId: input.authorId,
           body: input.body,
           createdAt: new Date().toISOString(),
-          photoIds: [],
+          photoIds: input.photoIds ?? [],
           heartedBy: [],
           syncState: 'pending',
         };
         const local = await readJson<DiaryEntry[]>(KEY_ENTRIES, []);
         await enqueue(
-          (outbox) => [...outbox, { op: 'createEntry', entryId: created.id, date: created.date, body: created.body, createdAt: created.createdAt }],
+          { op: 'createEntry', entryId: created.id, date: created.date, body: created.body, createdAt: created.createdAt, photoIds: created.photoIds },
           [...local, created],
         );
         await syncQuietly(true);
         return (await localEntries()).find((e) => e.id === created.id) ?? created;
+      },
+      async updateEntry(entryId, body) {
+        const local = await readJson<DiaryEntry[]>(KEY_ENTRIES, []);
+        await enqueue({ op: 'updateEntry', entryId, body }, local.map((e) => (e.id === entryId ? { ...e, body } : e)));
+        await syncQuietly(true);
+      },
+      async deleteEntry(entryId) {
+        const local = await readJson<DiaryEntry[]>(KEY_ENTRIES, []);
+        await enqueue({ op: 'deleteEntry', entryId }, local.filter((e) => e.id !== entryId));
+        await syncQuietly(true);
       },
       async toggleHeart(entryId, memberId) {
         const local = await readJson<DiaryEntry[]>(KEY_ENTRIES, []);
@@ -288,22 +542,62 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
         if (!target) throw new Error(`entry not found: ${entryId}`);
         const on = !target.heartedBy.includes(memberId);
         const updated: DiaryEntry = { ...target, heartedBy: on ? [...target.heartedBy, memberId] : target.heartedBy.filter((m) => m !== memberId) };
-        await enqueue(
-          // 같은 글의 하트 변경은 마지막 상태만 남긴다
-          (outbox) => [...outbox.filter((i) => !(i.op === 'setHeart' && i.entryId === entryId)), { op: 'setHeart', entryId, on }],
-          local.map((e) => (e.id === entryId ? updated : e)),
-        );
+        await enqueue({ op: 'setHeart', entryId, on }, local.map((e) => (e.id === entryId ? updated : e)));
         await syncQuietly(true);
         return (await localEntries()).find((e) => e.id === entryId) ?? updated;
       },
     },
     photos: {
-      listPhotos: async () => [],
-      getPhoto: async () => undefined,
-      pickRandomMemory: async () => undefined,
+      async listPhotos() {
+        await syncQuietly();
+        return localPhotos();
+      },
+      getPhoto: async (id) => (await localPhotos()).find((p) => p.id === id),
+      async addPhotos(input) {
+        const { couple } = await loadCouple();
+        const added = input.map(({ uri, ...rest }): LocalPhoto => {
+          const id = Crypto.randomUUID();
+          return { ...rest, id, path: `${userId}/${id}.jpg`, file: pendingPhotoFile(uri), uploadedBy: couple.meId, createdAt: new Date().toISOString() };
+        });
+        const [photos, outbox] = await Promise.all([readJson<LocalPhoto[]>(KEY_PHOTOS, []), readJson<OutboxItem[]>(KEY_OUTBOX, [])]);
+        await AsyncStorage.multiSet([
+          [KEY_PHOTOS, JSON.stringify([...photos, ...added])],
+          [KEY_OUTBOX, JSON.stringify([...outbox, ...added.map((photo): OutboxItem => ({ op: 'addPhoto', photo }))])],
+        ]);
+        // 올리는 것은 뒤에서 한다. 사진이 많아도 화면은 기다리지 않는다
+        sync().catch(() => undefined);
+        return added.map((p) => p.id);
+      },
+      async setCaption(photoId, caption, memberId) {
+        const photo = await uploadedPhoto(photoId);
+        // 누가 썼는지(caption_by)는 서버가 로그인한 사람으로 적는다. 상대의 글귀면 서버도 거절한다
+        const { data, error } = await client.from('photos').update({ caption }).eq('id', photo.id).select('id');
+        fail('글귀 저장', error);
+        if (!data?.length) throw new Error('사진을 찾지 못했어요');
+        await patchPhoto(photoId, { caption, captionBy: memberId });
+      },
+      async setFavorite(photoId, favorite) {
+        const photo = await uploadedPhoto(photoId);
+        const { error } = await client.from('photos').update({ favorite }).eq('id', photo.id);
+        fail('별표', error);
+        await patchPhoto(photoId, { favorite });
+      },
+      async deletePhoto(photoId) {
+        const photo = await uploadedPhoto(photoId);
+        const { couple } = await loadCouple();
+        if (photo.caption && photo.captionBy && photo.captionBy !== couple.meId) throw new Error('상대가 글귀를 쓴 사진은 지울 수 없어요');
+        // 사진 행이 있어야 파일을 지울 권한이 있으므로 파일부터 지운다
+        const file = await client.storage.from('photos').remove([photo.path]);
+        fail('사진 파일 지우기', file.error);
+        const { data, error } = await client.from('photos').delete().eq('id', photo.id).select('id');
+        fail('사진 지우기', error);
+        if (!data?.length) throw new Error('지울 수 없는 사진이에요');
+        await patchPhoto(photoId, null);
+      },
     },
-    schedule: createSchedule([]),
-    wishlist: createWishlist([]),
-    settings: createSettingsStore(),
+    schedule: shared.schedule,
+    wishlist: shared.wishlist,
+    notices: shared.notices,
+    settings: createSettingsStore(userId),
   };
 }

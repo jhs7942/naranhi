@@ -1,24 +1,22 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import type { IconName } from '@/components/icons';
-import { Icon, IconButton } from '@/components/ui';
-import type { MemberId } from '@/data/types';
+import { IconButton } from '@/components/ui';
 import { colors, text } from '@/theme/tokens';
 
-/** 커플 연결 화면의 공통 틀: 뒤로, 진행 막대, 제목, 설명, 아래 고정 버튼 */
+/** 커플 연결 화면의 공통 틀: 위 막대(뒤로 · 이름), 큰 제목, 설명, 아래 고정 버튼 */
 export function ConnectLayout({
-  step,
+  header,
   title,
   subtitle,
   onBack,
   children,
   footer,
 }: {
-  /** 채워진 진행 막대 수(1~3). 없으면 막대를 그리지 않는다 */
-  step?: number;
-  title?: string;
+  /** 위 막대 가운데 글자 */
+  header: '함께 쓰기' | '둘의 일기장';
+  title: string;
   subtitle?: string;
   onBack?: () => void;
   children?: ReactNode;
@@ -26,22 +24,26 @@ export function ConnectLayout({
 }) {
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.back}>{onBack ? <IconButton icon="chevronLeft" label="뒤로" box={40} onPress={onBack} /> : null}</View>
-      {step ? (
-        <View style={styles.progress}>
-          {[1, 2, 3].map((n) => (
-            <View key={n} style={[styles.bar, { backgroundColor: n <= step ? colors.ink : colors.surfaceAlt }]} />
-          ))}
+      {/* 코드 입력 중에도 아래 버튼을 누를 수 있게 키보드만큼 올린다 */}
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <View style={styles.header}>
+          <View style={styles.side}>{onBack ? <IconButton icon="chevronLeft" label="뒤로" size={22} onPress={onBack} /> : null}</View>
+          <Text style={text('bold', 16, 22)}>{header}</Text>
+          <View style={styles.side} />
         </View>
-      ) : null}
-      {title ? <Text style={text('bold', 25, 33.75, colors.ink, { letterSpacing: -0.5 })}>{title}</Text> : null}
-      {subtitle ? <Text style={text('regular', 14, 22.4, colors.text2, { paddingTop: 8 })}>{subtitle}</Text> : null}
-      {children}
-      <View style={styles.footer}>{footer}</View>
+        {/* 작은 화면에서는 내용만 스크롤되고 버튼은 아래에 남는다 */}
+        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+          <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8 })}>{title}</Text>
+          {subtitle ? <Text style={text('regular', 14, 23, colors.gray, { paddingTop: 13 })}>{subtitle}</Text> : null}
+          {children}
+        </ScrollView>
+        <View style={styles.footer}>{footer}</View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
+/** 검은 버튼 */
 export function PrimaryButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
     <Pressable
@@ -50,35 +52,17 @@ export function PrimaryButton({ label, onPress, disabled }: { label: string; onP
       disabled={disabled}
       onPress={onPress}
       style={[styles.button, { backgroundColor: disabled ? colors.disabled : colors.ink }]}>
-      <Text style={text('bold', 16, 22.4, colors.white)}>{label}</Text>
+      <Text style={text('bold', 14, 22, colors.white)}>{label}</Text>
     </Pressable>
   );
 }
 
-export function SoftButton({ label, icon, onPress }: { label: string; icon?: IconName; onPress: () => void }) {
+/** 흰 바탕에 테두리만 있는 버튼 */
+export function OutlineButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.button, { backgroundColor: colors.surface }]}>
-      {icon ? <Icon name={icon} size={17} /> : null}
-      <Text style={text('bold', 16, 22.4)}>{label}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.button, styles.outline]}>
+      <Text style={text('bold', 14, 22)}>{label}</Text>
     </Pressable>
-  );
-}
-
-export function TextButton({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.button}>
-      <Text style={text('medium', 16, 22.4, colors.text2)}>{label}</Text>
-    </Pressable>
-  );
-}
-
-/** 연결 화면의 큰 프로필 동그라미 (64) */
-export function BigAvatar({ memberId, initial }: { memberId: MemberId; initial: string }) {
-  const palette = colors[memberId];
-  return (
-    <View style={[styles.bigAvatar, { backgroundColor: palette.bg }]}>
-      <Text style={text('bold', 24, 33.6, palette.fg)}>{initial}</Text>
-    </View>
   );
 }
 
@@ -93,11 +77,19 @@ export function useNow(intervalMs = 20_000): number {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white, paddingHorizontal: 24, paddingTop: 4 },
-  back: { height: 40, marginLeft: -10, alignItems: 'flex-start' },
-  progress: { flexDirection: 'row', gap: 5, paddingTop: 10, paddingBottom: 18 },
-  bar: { width: 22, height: 4, borderRadius: 2 },
-  footer: { flex: 1, justifyContent: 'flex-end', paddingTop: 12, paddingBottom: 14, gap: 4 },
-  button: { height: 50, borderRadius: 14, paddingHorizontal: 18, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
-  bigAvatar: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
+  screen: { flex: 1, backgroundColor: colors.white },
+  header: {
+    height: 56,
+    paddingHorizontal: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  side: { width: 44, height: 44 },
+  body: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 12 },
+  footer: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 24, gap: 10 },
+  button: { height: 54, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  outline: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
 });

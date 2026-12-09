@@ -1,4 +1,5 @@
 import type {
+  AccountDeletion,
   AlbumTheme,
   Couple,
   DateKey,
@@ -8,7 +9,11 @@ import type {
   InviteStatus,
   MemberId,
   NewDiaryEntry,
+  NewPhoto,
   NewScheduleEvent,
+  NewsRead,
+  Notice,
+  NotifySettings,
   Photo,
   ScheduleEvent,
   WishGoalInput,
@@ -22,6 +27,10 @@ import type {
  */
 export interface CoupleRepository {
   getCouple(): Promise<Couple>;
+  /** 내 생일 (양력). 아직 넣지 않았으면 undefined */
+  getMyBirthday(): Promise<DateKey | undefined>;
+  /** 기기에 먼저 저장하고 서버에는 뒤에서 올린다 */
+  setBirthday(date: DateKey): Promise<void>;
   /** 처음 만난 날을 정한다 */
   setStartDate(date: DateKey): Promise<void>;
   /** 내 초대 코드. 살아 있는 코드가 있으면 그것을, 없으면 새로 만든다. renew면 새 코드로 바꾼다 */
@@ -31,6 +40,15 @@ export interface CoupleRepository {
   /** 받은 코드로 연결한다. 성공하면 'connected' */
   redeemInvite(code: string): Promise<InviteStatus>;
   cancelInvite(): Promise<void>;
+  /** 내 이름을 바꾼다 */
+  setName(name: string): Promise<void>;
+  /** 연결을 끊는다. 함께 쓰던 기록은 한 달 동안 보관된다 */
+  disconnect(): Promise<void>;
+  /** 계정 삭제를 요청한다. 한 달 안에 다시 로그인해 취소할 수 있다 */
+  requestAccountDeletion(): Promise<void>;
+  /** 삭제 요청 중이면 그 내용, 아니면 undefined */
+  getAccountDeletion(): Promise<AccountDeletion | undefined>;
+  cancelAccountDeletion(): Promise<void>;
 }
 
 export interface DiaryRepository {
@@ -39,6 +57,10 @@ export interface DiaryRepository {
   listEntriesByDate(date: DateKey): Promise<DiaryEntry[]>;
   /** 로컬에 먼저 저장하고 동기화 대기열(outbox)에 넣는다. 네트워크 없이도 성공해야 한다. */
   createEntry(input: NewDiaryEntry): Promise<DiaryEntry>;
+  /** 내가 쓴 글의 내용을 고친다 */
+  updateEntry(entryId: string, body: string): Promise<void>;
+  /** 내가 쓴 글을 지운다. 붙어 있던 사진은 사진첩에 남는다 */
+  deleteEntry(entryId: string): Promise<void>;
   toggleHeart(entryId: string, memberId: MemberId): Promise<DiaryEntry>;
 }
 
@@ -46,14 +68,28 @@ export interface PhotoRepository {
   /** 최신 순 */
   listPhotos(): Promise<Photo[]>;
   getPhoto(id: string): Promise<Photo | undefined>;
-  /** 홈 '그때 우리'. 이미 찍은 사진 중 하나를 무작위로. 없으면 undefined */
-  pickRandomMemory(excludeId?: string): Promise<Photo | undefined>;
+  /** 사진에 한 줄을 남기거나 고친다. 상대가 이미 쓴 글귀는 고칠 수 없어 오류를 던진다 */
+  setCaption(photoId: string, caption: string, memberId: MemberId): Promise<void>;
+  /** 기기에 먼저 저장하고 서버에는 뒤에서 올린다. 올린 순서대로 id를 돌려준다 */
+  addPhotos(input: NewPhoto[]): Promise<string[]>;
+  setFavorite(photoId: string, favorite: boolean): Promise<void>;
+  /** 둘의 사진첩에서 지운다. 상대가 글귀를 쓴 사진이면 오류를 던진다 */
+  deletePhoto(photoId: string): Promise<void>;
 }
 
 export interface ScheduleRepository {
   /** 날짜 오름차순 */
   listEvents(): Promise<ScheduleEvent[]>;
   createEvent(input: NewScheduleEvent): Promise<ScheduleEvent>;
+  updateEvent(eventId: string, input: NewScheduleEvent): Promise<void>;
+  deleteEvent(eventId: string): Promise<void>;
+}
+
+export interface NoticeRepository {
+  /** 최신 순. 서버에 알림 표가 아직 없으면 빈 목록 */
+  listNotices(): Promise<Notice[]>;
+  /** 상대에게 '보고 싶어'를 전한다 */
+  sendMiss(): Promise<void>;
 }
 
 export interface WishlistRepository {
@@ -69,6 +105,13 @@ export interface WishlistRepository {
 export interface SettingsStore {
   getAlbumTheme(): Promise<AlbumTheme>;
   setAlbumTheme(theme: AlbumTheme): Promise<void>;
+  /** 일기장 글자 크기. TEXT_SCALES의 자리 번호 */
+  getTextSize(): Promise<number>;
+  setTextSize(index: number): Promise<void>;
+  getNotify(): Promise<NotifySettings>;
+  setNotify(value: NotifySettings): Promise<void>;
+  getNewsRead(): Promise<NewsRead>;
+  setNewsRead(value: NewsRead): Promise<void>;
 }
 
 export interface Repositories {
@@ -77,5 +120,6 @@ export interface Repositories {
   photos: PhotoRepository;
   schedule: ScheduleRepository;
   wishlist: WishlistRepository;
+  notices: NoticeRepository;
   settings: SettingsStore;
 }

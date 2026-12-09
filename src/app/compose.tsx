@@ -1,47 +1,126 @@
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BottomPanel, PanelButton, PanelTextButton } from '@/components/BottomPanel';
+import { MonthCalendar } from '@/components/connect/MonthCalendar';
+import { useToast } from '@/components/Toast';
 import { Icon, IconButton } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
+import type { DateKey, DiaryEntry } from '@/data/types';
 import { fmt, today } from '@/lib/date';
+import { pickPhotos, type PickedPhoto } from '@/lib/photoFile';
 import { colors, text } from '@/theme/tokens';
 
-/** 작성기 (2:2 오버레이). 로컬에 먼저 저장 → 동기화는 나중에 */
+/** 글 하나에 붙일 수 있는 사진 수 */
+const MAX_PHOTOS = 10;
+
+/** 기록 2 · 작성기. id를 주면 내가 쓴 글을 고친다. wishId를 주면 붙인 사진을 그 위시에 잇는다 */
 export default function ComposeScreen() {
-  const params = useLocalSearchParams<{ date?: string }>();
-  const date = params.date ?? today();
+  const params = useLocalSearchParams<{ date?: string; id?: string; wishId?: string }>();
+  const { data } = useQuery(async (r) => {
+    const [couple, entries] = await Promise.all([r.couple.getCouple(), params.id ? r.diary.listEntries() : []]);
+    return { meId: couple.meId, entry: entries.find((e) => e.id === params.id && e.authorId === couple.meId) };
+  });
+  // 고칠 글은 불러온 뒤에 열어야 입력창에 내용이 들어간다. 새 글은 바로 쓸 수 있다
+  if (params.id && !data) return <SafeAreaView style={styles.screen} />;
+  return <Editor meId={data?.meId} entry={data?.entry} initialDate={data?.entry?.date ?? params.date ?? today()} wishId={params.wishId} />;
+}
+
+function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['authorId']; entry?: DiaryEntry; initialDate: DateKey; wishId?: string }) {
   const repos = useRepositories();
-  const { data: couple } = useQuery((r) => r.couple.getCouple());
-  const [body, setBody] = useState('');
+  const toast = useToast();
+  const [date, setDate] = useState(initialDate);
+  const [body, setBody] = useState(entry?.body ?? '');
+  const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  /** 이미 저장한 사진의 id. 글 저장만 실패해 다시 남길 때 사진이 두 번 올라가지 않게 한다 */
+  const savedPhotos = useRef(new Map<string, string>());
+  const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
-  const canSave = body.trim().length > 0 && !saving && !!couple;
+  const [panel, setPanel] = useState<'date' | 'failed' | 'leave' | undefined>(undefined);
+  const closePanel = () => setPanel(undefined);
+
+  const changed = body.trim() !== (entry?.body ?? '').trim() || photos.length > 0;
+  // 사진만 남겨도 된다. 사진이 붙은 글은 내용을 비울 수도 있다
+  const hasContent = body.trim().length > 0 || photos.length > 0 || !!entry?.photoIds.length;
+  const canSave = changed && hasContent && !saving && !picking && !!meId;
+
+  const attach = async () => {
+    if (picking || saving) return;
+    if (photos.length >= MAX_PHOTOS) {
+      toast(`사진은 ${MAX_PHOTOS}장까지 붙일 수 있어요`);
+      return;
+    }
+    setPicking(true);
+    try {
+      const added = await pickPhotos(MAX_PHOTOS - photos.length);
+      setPhotos((list) => [...list, ...added]);
+    } catch {
+      toast('사진을 불러오지 못했어요');
+    } finally {
+      setPicking(false);
+    }
+  };
+  /** 아직 저장하지 않은 사진만 저장하고, 붙인 순서대로 id를 돌려준다 */
+  const savePhotos = async () => {
+    const fresh = photos.filter((p) => !savedPhotos.current.has(p.uri));
+    if (fresh.length > 0) {
+      // 일기에 붙인 사진은 찍은 날이 아니라 일기 날짜에 모은다
+      const ids = await repos.photos.addPhotos(fresh.map((p) => ({ uri: p.uri, width: p.width, height: p.height, takenOn: date, kind: 'photo', wishId })));
+      fresh.forEach((p, i) => savedPhotos.current.set(p.uri, ids[i]));
+    }
+    return photos.flatMap((p) => savedPhotos.current.get(p.uri) ?? []);
+  };
 
   const save = async () => {
-    if (!canSave || !couple) return;
+    if (!canSave) return;
     setSaving(true);
     try {
-      await repos.diary.createEntry({ date, authorId: couple.meId, body: body.trim() });
+      if (entry) await repos.diary.updateEntry(entry.id, body.trim());
+      else await repos.diary.createEntry({ date, authorId: meId, body: body.trim(), photoIds: await savePhotos() });
+      closePanel();
       router.back();
+    } catch {
+      // 인터넷이 안 되는 것은 실패가 아니다(나중에 올린다). 기기 저장까지 실패했을 때만 여기로 온다
+      setPanel('failed');
     } finally {
       setSaving(false);
     }
   };
 
+  // 쓰던 글이 실수로 사라지지 않게 한 번 묻는다
+  const close = () => {
+    if (changed) setPanel('leave');
+    else router.back();
+  };
+  // 안드로이드 뒤로 버튼도 똑같이 묻는다
+  useEffect(() => {
+    if (!changed) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setPanel('leave');
+      return true;
+    });
+    return () => subscription.remove();
+  }, [changed]);
+
   return (
     <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View style={styles.header}>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.headerSide}>
-            <Text style={text('regular', 16, 22.4)}>닫기</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="날짜 바꾸기" style={styles.dateButton}>
-            <Text style={text('bold', 16, 19.2, colors.ink, { textAlign: 'center' })}>
-              {date === today() ? '오늘 · ' : ''}
+          <View style={styles.headerSide}>
+            <Pressable accessibilityRole="button" onPress={close} style={styles.close}>
+              <Text style={text('regular', 16, 22.4)}>닫기</Text>
+            </Pressable>
+          </View>
+          {/* 이미 남긴 글은 날짜를 바꾸지 않는다 */}
+          <Pressable accessibilityRole="button" accessibilityLabel="날짜 바꾸기" disabled={!!entry} onPress={() => setPanel('date')} style={styles.dateButton}>
+            <Text style={text('bold', 16, 19.2)}>
+              {date === today() ? '오늘 ' : ''}
               {fmt.monthDayW(date)}
             </Text>
-            <Icon name="chevronDown" size={14} />
+            {entry ? null : <Icon name="chevronDown" size={14} />}
           </Pressable>
           <View style={styles.headerSide} />
         </View>
@@ -50,8 +129,9 @@ export default function ComposeScreen() {
           <TextInput
             value={body}
             onChangeText={setBody}
-            placeholder="오늘은 어땠어요?"
+            placeholder={date === today() ? '오늘은 어땠어요?' : '이날은 어땠어요?'}
             placeholderTextColor={colors.gray}
+            accessibilityLabel="이야기"
             multiline
             autoFocus
             textAlignVertical="top"
@@ -59,9 +139,29 @@ export default function ComposeScreen() {
           />
         </View>
 
+        {photos.length > 0 ? (
+          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.photos}>
+            {photos.map((p, i) => (
+              <View key={p.uri} style={styles.photo}>
+                <Image source={{ uri: p.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${i + 1}번째 사진 빼기`}
+                  hitSlop={8}
+                  disabled={saving}
+                  onPress={() => setPhotos((list) => list.filter((x) => x.uri !== p.uri))}
+                  style={styles.photoRemove}>
+                  <Icon name="x" size={14} tint={colors.white} />
+                </Pressable>
+              </View>
+            ))}
+          </ScrollView>
+        ) : null}
+
         <View style={styles.toolbar}>
-          {/* TODO: expo-image-picker로 사진 첨부 */}
-          <IconButton icon="photoAttach" label="사진 첨부" onPress={() => {}} />
+          {/* 이미 남긴 글은 내용만 고친다. 사진은 사진첩에서 관리한다 */}
+          {entry ? null : <IconButton icon="photoAttach" label="사진 첨부" onPress={attach} />}
+          {picking ? <Text style={text('regular', 12.5, 18, colors.gray)}>사진을 준비하고 있어요</Text> : null}
           <View style={{ flex: 1 }} />
           <Pressable
             accessibilityRole="button"
@@ -73,6 +173,28 @@ export default function ComposeScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      <BottomPanel visible={panel === 'date'} title="언제 이야기인가요?" onClose={closePanel}>
+        <MonthCalendar value={date} max={today()} onChange={setDate} />
+        <View style={{ paddingTop: 16 }}>
+          <PanelButton label={`${fmt.longDay(date)}로 쓰기`} onPress={closePanel} />
+        </View>
+      </BottomPanel>
+      {/* 기록 3 · 기기 저장 실패 */}
+      <BottomPanel visible={panel === 'failed'} title="아직 남기지 못했어요" message={'쓴 글과 사진은 그대로 두었어요.\n기기 저장 공간을 확인한 뒤 다시 남겨주세요.'} onClose={closePanel}>
+        <PanelButton label="다시 남기기" disabled={saving} onPress={save} />
+        <PanelTextButton label="계속 쓰기" onPress={closePanel} />
+      </BottomPanel>
+      <BottomPanel visible={panel === 'leave'} title="쓰던 글이 있어요" message="지금 닫으면 쓴 내용이 사라져요." onClose={closePanel}>
+        <PanelButton label="계속 쓰기" onPress={closePanel} />
+        <PanelTextButton
+          label="저장하지 않고 닫기"
+          onPress={() => {
+            closePanel();
+            router.back();
+          }}
+        />
+      </BottomPanel>
     </SafeAreaView>
   );
 }
@@ -80,10 +202,14 @@ export default function ComposeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   header: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 },
-  headerSide: { flex: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
+  headerSide: { flex: 1, alignItems: 'flex-start' },
+  close: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   dateButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 10 },
-  editor: { flex: 1, paddingTop: 8, paddingHorizontal: 22, paddingBottom: 24 },
-  input: { flex: 1, minHeight: 120, padding: 2, outlineStyle: 'none' } as object,
+  editor: { flex: 1, paddingTop: 8, paddingHorizontal: 22, paddingBottom: 12 },
+  input: { flex: 1, padding: 2, outlineStyle: 'none' } as object,
+  photos: { gap: 8, paddingHorizontal: 22, paddingVertical: 10 },
+  photo: { width: 72, height: 72, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  photoRemove: { position: 'absolute', right: 4, top: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
   toolbar: { height: 56, flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 4, paddingRight: 12, borderTopWidth: 1, borderTopColor: colors.border },
   saveButton: { height: 40, paddingHorizontal: 18, borderRadius: 20, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
 });
