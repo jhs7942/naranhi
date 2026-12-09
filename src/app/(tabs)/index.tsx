@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon, IconButton } from '@/components/ui';
@@ -19,6 +19,9 @@ type Demo = 'empty' | 'portrait' | 'landscape' | undefined;
 const POPOVER_OVERLAP = 12;
 /** '보고 싶어'를 보낸 뒤 하트가 떠 있는 시간. 토스트와 같다 */
 const HEART_MS = 2_000;
+/** 폴라로이드 흰 테두리: 위와 양옆, 글귀가 들어가는 아래 */
+const FRAME = 14;
+const FRAME_BOTTOM = 72;
 
 export default function HomeScreen() {
   // ?demo=empty|portrait|landscape : 피그마 화면별(홈 1 / 세로 사진 / 가로 사진) 확인용
@@ -182,49 +185,56 @@ function ShufflePill({ onPress, disabled }: { onPress?: () => void; disabled?: b
 }
 
 function MemorySection({ photo, couple, onShuffle }: { photo: Photo; couple: Couple; onShuffle: () => void }) {
-  const { width } = useWindowDimensions();
-  const cardW = Math.min(width, 430) - 40;
-  const photoW = cardW - 28;
-  // 사진 메타데이터의 가로/세로로 레이아웃 선택 (가로 322x242, 세로 322x429)
-  const portrait = photo.height > photo.width;
-  const photoH = Math.round(photoW * (portrait ? 429 / 322 : 242 / 322));
+  // '다른 추억' 아래부터 하단 탭 위까지 남은 공간
+  const [area, setArea] = useState({ width: 0, height: 0 });
+  // 원본 비율을 지키면서 남은 공간에 들어가는 가장 큰 크기로 맞춘다
+  const scale = Math.max(0, Math.min((area.width - FRAME * 2) / photo.width, (area.height - FRAME - FRAME_BOTTOM) / photo.height));
+  const photoW = Math.floor(photo.width * scale);
+  const photoH = Math.floor(photo.height * scale);
   const dayNo = dayCount(couple.startDate, photo.takenOn);
   const dateLabel = fmt.monthDayW(photo.takenOn);
 
   return (
-    <View style={styles.memorySection}>
+    <View style={[styles.memorySection, { flexGrow: 1 }]}>
       <View style={styles.memoryHead}>
         <View />
         <ShufflePill onPress={onShuffle} />
       </View>
-      <View style={[styles.polaroid, shadows.card, { width: cardW, height: photoH + 14 + 72 }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${dateLabel} 기록 보기`}
-          onPress={() => router.push({ pathname: '/record/[date]', params: { date: photo.takenOn } })}
-          style={[styles.polaroidPhoto, { width: photoW, height: photoH }]}>
-          <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" />
-          <View style={styles.handLabel}>
-            {dayNo === undefined ? null : <Text style={[text('pen', 26, 28, colors.white), styles.handShadow]}>{dayNo}일째</Text>}
-            <Text style={[text('pen', 18, 20, colors.white), styles.handShadow]}>{dateLabel}</Text>
-          </View>
-        </Pressable>
-        {photo.caption ? (
-          // 이미 쓴 글귀는 홈에서 고칠 수 없는 글자로만 보여 준다. 고치기는 사진첩에서 한다
-          <Text numberOfLines={1} style={[text('pen', 19, 24, colors.ink, { textAlign: 'center' }), styles.caption, { top: 14 + photoH + 24 }]}>
-            {photo.caption}
-          </Text>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="사진에 글쓰기"
-            hitSlop={12}
-            onPress={() => router.push({ pathname: '/photo-caption', params: { photoId: photo.id } })}
-            style={[styles.writeRow, { top: 14 + photoH + 24 }]}>
-            <Icon name="pencil" size={14} />
-            <Text style={text('pen', 19, 24, colors.muted)}>글쓰기</Text>
-          </Pressable>
-        )}
+      <View style={styles.memoryArea} onLayout={(e) => setArea({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+        {/* 카드를 띄워 두어야 카드 크기가 위에서 잰 공간을 바꾸지 않는다 */}
+        <View style={[StyleSheet.absoluteFill, styles.memoryCenter]}>
+          {photoW > 0 ? (
+            <View style={[styles.polaroid, shadows.card, { width: photoW + FRAME * 2, height: photoH + FRAME + FRAME_BOTTOM }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${dateLabel} 기록 보기`}
+                onPress={() => router.push({ pathname: '/record/[date]', params: { date: photo.takenOn } })}
+                style={[styles.polaroidPhoto, { width: photoW, height: photoH }]}>
+                <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" />
+                <View style={styles.handLabel}>
+                  {dayNo === undefined ? null : <Text style={[text('pen', 26, 28, colors.white), styles.handShadow]}>{dayNo}일째</Text>}
+                  <Text style={[text('pen', 18, 20, colors.white), styles.handShadow]}>{dateLabel}</Text>
+                </View>
+              </Pressable>
+              {photo.caption ? (
+                // 이미 쓴 글귀는 홈에서 고칠 수 없는 글자로만 보여 준다. 고치기는 사진첩에서 한다
+                <Text numberOfLines={1} style={[text('pen', 19, 24, colors.ink, { textAlign: 'center' }), styles.caption, { top: FRAME + photoH + 24 }]}>
+                  {photo.caption}
+                </Text>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="사진에 글쓰기"
+                  hitSlop={12}
+                  onPress={() => router.push({ pathname: '/photo-caption', params: { photoId: photo.id } })}
+                  style={[styles.writeRow, { top: FRAME + photoH + 24 }]}>
+                  <Icon name="pencil" size={14} />
+                  <Text style={text('pen', 19, 24, colors.muted)}>글쓰기</Text>
+                </Pressable>
+              )}
+            </View>
+          ) : null}
+        </View>
       </View>
     </View>
   );
@@ -285,14 +295,17 @@ const styles = StyleSheet.create({
   },
   memorySection: { paddingTop: 6, paddingBottom: 4, paddingHorizontal: 20 },
   memoryHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  // 휴대폰을 눕혀 공간이 거의 없으면 이 높이를 지키고 화면을 밀어서 본다
+  memoryArea: { flexGrow: 1, minHeight: 260 },
+  memoryCenter: { alignItems: 'center', justifyContent: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
   polaroid: { backgroundColor: colors.white, borderRadius: 4 },
-  polaroidPhoto: { position: 'absolute', left: 14, top: 14, borderRadius: 1, overflow: 'hidden' },
+  polaroidPhoto: { position: 'absolute', left: FRAME, top: FRAME, borderRadius: 1, overflow: 'hidden' },
   handLabel: { position: 'absolute', left: 14, top: 12 },
   /** 밝은 사진 위에서도 흰 손글씨가 읽히게 */
   handShadow: { textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   writeRow: { position: 'absolute', left: 22, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  caption: { position: 'absolute', left: 14, right: 14 },
+  caption: { position: 'absolute', left: FRAME, right: FRAME },
   emptyCard: {
     height: 236,
     alignItems: 'center',

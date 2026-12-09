@@ -34,7 +34,7 @@ export interface Photo {
   id: string;
   /** 목업에선 require() 결과, 실제로는 { uri } */
   source: PhotoSource;
-  /** 원본 픽셀 크기. 홈 랜덤 추억의 가로/세로 레이아웃 선택에 사용 */
+  /** 원본 픽셀 크기. 홈 메인 사진을 원본 비율로 보여 줄 때 사용 */
   width: number;
   height: number;
   takenOn: DateKey;

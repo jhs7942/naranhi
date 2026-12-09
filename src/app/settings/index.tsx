@@ -67,6 +67,14 @@ export default function SettingsScreen() {
       setBusy(false);
     }
   };
+  /** 휴대폰의 앱 설정을 연다. 웹에는 이 기능이 없어 안내만 한다 */
+  const openPhotoSettings = async () => {
+    try {
+      await Linking.openSettings();
+    } catch {
+      toast('휴대폰 설정에서 바꿀 수 있어요');
+    }
+  };
   const logout = async () => {
     setBusy(true);
     try {
@@ -104,7 +112,7 @@ export default function SettingsScreen() {
         </View>
         <View style={styles.group}>
           <Row icon={icons.bell} label="알림" value={notifyLabel} onPress={() => router.push('/settings/notify')} />
-          <Row icon={icons.photo} label="사진 접근" value={photoAllowed ? '허용됨' : '설정 열기'} onPress={() => Linking.openSettings().catch(() => toast('휴대폰 설정에서 바꿀 수 있어요'))} />
+          <Row icon={icons.photo} label="사진 접근" value={photoAllowed ? '허용됨' : '설정 열기'} onPress={openPhotoSettings} />
           {/* TODO(9단계): 홈 화면 위젯 */}
           <Row icon={icons.widget} label="홈 화면 위젯" onPress={() => toast(NOT_READY)} />
         </View>

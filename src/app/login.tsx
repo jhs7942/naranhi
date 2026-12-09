@@ -58,9 +58,11 @@ export default function LoginScreen() {
           style={{ flexGrow: 0 }}>
           {SLIDES.map((slide) => (
             <View key={slide.title} style={[styles.slide, { width }]}>
-              <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8 })}>{slide.title}</Text>
-              <Text style={text('regular', 14, 22, colors.gray, { paddingTop: 20 })}>{slide.body}</Text>
-              <Image source={slide.image} style={styles.preview} contentFit="contain" />
+              <View style={styles.slideBody}>
+                <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8 })}>{slide.title}</Text>
+                <Text style={text('regular', 14, 22, colors.gray, { paddingTop: 20 })}>{slide.body}</Text>
+                <Image source={slide.image} style={styles.preview} contentFit="contain" />
+              </View>
             </View>
           ))}
         </ScrollView>
@@ -111,7 +113,9 @@ const styles = StyleSheet.create({
   // 화면이 작으면 소개 부분만 위아래로 움직인다
   intro: { flexGrow: 1, justifyContent: 'center', paddingVertical: 16 },
   slide: { paddingHorizontal: 24 },
-  preview: { width: '100%', maxWidth: 420, alignSelf: 'center', aspectRatio: 342 / 280, marginTop: 33 },
+  // 태블릿이나 웹처럼 넓은 화면에서도 글과 그림이 함께 가운데에 오게 한다
+  slideBody: { width: '100%', maxWidth: 420, alignSelf: 'center' },
+  preview: { width: '100%', aspectRatio: 342 / 280, marginTop: 33 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: 30 },
   dot: { width: 5, height: 5, borderRadius: 4, backgroundColor: colors.grabber },
   dotActive: { width: 18, backgroundColor: colors.ink },
