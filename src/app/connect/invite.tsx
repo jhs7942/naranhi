@@ -53,7 +53,7 @@ export default function InviteScreen() {
     toast(ok ? '코드를 복사했어요' : '복사하지 못했어요');
   };
   const later = () => {
-    skipConnect();
+    skipConnect(repos);
     resetTo('/');
   };
 

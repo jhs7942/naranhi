@@ -30,21 +30,27 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const toast = useToast();
-  const { status, signInAsGuest, signInWithGoogle } = useAuth();
+  const { status, signInAsGuest, signInWithGoogle, signInWithNaver } = useAuth();
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
 
   // TODO(현승): 카카오 로그인이 준비되면 카카오 버튼에 useAuth().signInWithKakao를 연결한다
   const notConnected = () => toast('아직 연결하지 않았어요');
 
-  /** 구글 로그인. 로그인되면 앱 첫 화면 결정(루트 레이아웃)이 알아서 다음 화면으로 보낸다 */
-  const startWithGoogle = async () => {
+  /**
+   * 구글·네이버 로그인. 로그인되면 앱 첫 화면 결정(루트 레이아웃)이 알아서 다음 화면으로 보낸다
+   * @param name 실패 안내에 쓰는 이름 ('구글', '네이버')
+   */
+  const startWith = async (signIn: () => Promise<void>, name: string) => {
     if (status === 'mock') return toast('예시 데이터 모드에서는 로그인하지 않아요');
     setBusy(true);
     try {
-      await signInWithGoogle();
-    } catch {
-      toast('구글로 로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      await signIn();
+    } catch (e) {
+      // 개발 중에는 실패 이유를 함께 보여 준다 (출시한 앱에서는 안내 문구만)
+      const reason = __DEV__ && e instanceof Error ? `\n(${e.message})` : '';
+      if (__DEV__) console.warn(`${name} 로그인 실패`, e);
+      toast(`${name}로 로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.${reason}`);
     } finally {
       setBusy(false);
     }
@@ -98,10 +104,10 @@ export default function LoginScreen() {
             <Text style={styles.talk}>TALK</Text>
           </View>
         </SnsButton>
-        <SnsButton label="네이버" background={NAVER_GREEN} onPress={notConnected}>
+        <SnsButton label="네이버" background={NAVER_GREEN} disabled={busy} onPress={() => startWith(signInWithNaver, '네이버')}>
           <Icon name="naver" size={20} />
         </SnsButton>
-        <SnsButton label="Google" background={colors.white} border disabled={busy} onPress={startWithGoogle}>
+        <SnsButton label="Google" background={colors.white} border disabled={busy} onPress={() => startWith(signInWithGoogle, '구글')}>
           <Icon name="google" size={25} />
         </SnsButton>
       </View>

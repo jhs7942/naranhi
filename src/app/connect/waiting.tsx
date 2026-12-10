@@ -57,7 +57,7 @@ export default function WaitingScreen() {
     }
   };
   const leave = () => {
-    skipConnect();
+    skipConnect(repos);
     resetTo('/');
   };
   const cancel = async () => {
