@@ -118,8 +118,12 @@ export default function LoginScreen() {
         </Pressable>
       ) : null}
       <Text style={text('regular', 11, 18, colors.gray, { textAlign: 'center', paddingTop: 12 })}>
-        계속하면 이용약관 및{' '}
-        {/* 누르면 개인정보 처리방침을 연다. 이용약관은 아직 없어 글자만 둔다 */}
+        계속하면{' '}
+        {/* 누르면 이용약관, 개인정보 처리방침을 연다 */}
+        <Text accessibilityRole="link" onPress={() => router.push('/terms')} style={{ textDecorationLine: 'underline' }}>
+          이용약관
+        </Text>{' '}
+        및{' '}
         <Text accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ textDecorationLine: 'underline' }}>
           개인정보 처리방침
         </Text>

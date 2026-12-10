@@ -125,10 +125,15 @@ export default function SettingsScreen() {
           <Row icon={icons.delete} label="계정 삭제" note="한 달 동안 보관한 뒤 모두 지워요" danger onPress={() => router.push('/settings/delete')} />
         </View>
         <Text style={text('regular', 12, 19, colors.gray, { textAlign: 'center', paddingTop: 14 })}>연결된 두 사람 외에는 누구도 기록을 볼 수 없어요</Text>
-        {/* 개인정보 처리방침. 설정 맨 아래 작은 글자 링크로 둔다 */}
-        <Text accessibilityRole="link" onPress={() => router.push('/privacy')} style={text('regular', 12, 19, colors.gray, { textAlign: 'center', paddingTop: 10, textDecorationLine: 'underline' })}>
-          개인정보 처리방침
-        </Text>
+        {/* 이용약관·개인정보 처리방침. 설정 맨 아래 작은 글자 링크로 나란히 둔다 */}
+        <View style={styles.policyLinks}>
+          <Text accessibilityRole="link" onPress={() => router.push('/terms')} style={text('regular', 12, 19, colors.gray, { textDecorationLine: 'underline' })}>
+            이용약관
+          </Text>
+          <Text accessibilityRole="link" onPress={() => router.push('/privacy')} style={text('regular', 12, 19, colors.gray, { textDecorationLine: 'underline' })}>
+            개인정보 처리방침
+          </Text>
+        </View>
       </ScrollView>
 
       <BottomPanel visible={!!startDate} title="연애 시작일" message={partner ? '바꾸면 둘의 화면에 함께 반영돼요.' : undefined} onClose={() => setStartDate(undefined)}>
@@ -173,5 +178,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   names: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingTop: 12 },
   group: { marginTop: 14, borderRadius: 16, backgroundColor: colors.surface, overflow: 'hidden' },
+  policyLinks: { flexDirection: 'row', justifyContent: 'center', gap: 16, paddingTop: 10 },
   row: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, paddingHorizontal: 14 },
 });

@@ -1,9 +1,5 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { IconButton } from '@/components/ui';
-import { backOr } from '@/lib/connectFlow';
-import { colors, text } from '@/theme/tokens';
+import { PolicyPage, type PolicySection } from '@/components/PolicyPage';
+import { CONTACT_EMAIL, OPERATOR } from '@/lib/policy';
 
 /*
  * 개인정보 처리방침.
@@ -14,22 +10,10 @@ import { colors, text } from '@/theme/tokens';
  * 법률 검토를 거친 문서가 아니므로, 출시 전에 한 번 검토받는 것이 좋다.
  */
 
-// 운영자와 개인정보 문의처 (2026-12-11 은서님이 정함). 비우면 화면에 '[정해지면 적어요]'로 보인다
-const OPERATOR = '문은서';
-const CONTACT_EMAIL = 'rlashfod0202@gmail.com';
 /** 이 방침을 적용하기 시작한 날. 내용을 바꾸면 날짜도 바꾸고, 바뀐 점을 앱에서 알린다 */
 const EFFECTIVE_DATE = '2026년 12월 11일';
 
-const blank = (value: string) => value || '[정해지면 적어요]';
-
-/** 한 조항. lines는 문단, items는 글머리표 목록 */
-interface Section {
-  title: string;
-  lines?: string[];
-  items?: string[];
-}
-
-const SECTIONS: Section[] = [
+const SECTIONS: PolicySection[] = [
   {
     title: '1. 개인정보를 쓰는 목적',
     lines: ['나란히는 두 사람이 일기, 사진, 일정을 함께 기록하는 앱이에요. 아래 목적에만 개인정보를 쓰고, 목적이 바뀌면 미리 알려 드려요.'],
@@ -118,7 +102,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: '9. 개인정보 보호책임자와 문의처',
-    items: [`운영자: ${blank(OPERATOR)}`, `이메일: ${blank(CONTACT_EMAIL)}`],
+    items: [`운영자: ${OPERATOR}`, `이메일: ${CONTACT_EMAIL}`],
   },
   {
     title: '',
@@ -132,47 +116,5 @@ const SECTIONS: Section[] = [
 
 /** 개인정보 처리방침 화면 (로그인 화면 아래 문구, 설정 맨 아래에서 연다) */
 export default function PrivacyScreen() {
-  return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        {/* 주소로 바로 열었으면(웹) 돌아갈 화면이 없으니 첫 화면으로 간다. 로그인 전이면 로그인 화면이 나온다 */}
-        <IconButton icon="chevronLeft" label="뒤로" onPress={() => backOr('/')} />
-        <Text style={text('bold', 16, 20)}>개인정보 처리방침</Text>
-        <View style={{ width: 44 }} />
-      </View>
-      <ScrollView contentContainerStyle={styles.body}>
-        <View style={styles.page}>
-          <Text style={text('regular', 14, 22, colors.text2)}>나란히(이하 &apos;앱&apos;)는 이용자의 개인정보를 소중히 다루며, 개인정보 보호법 등 관련 법령을 지켜요.</Text>
-          {SECTIONS.map((section, i) => (
-            <View key={section.title || `more-${i}`} style={section.title ? styles.section : styles.subSection}>
-              {section.title ? <Text style={text('bold', 16, 23)}>{section.title}</Text> : null}
-              {section.lines?.map((line) => (
-                <Text key={line} style={text('regular', 14, 22, colors.text2, { paddingTop: 6 })}>
-                  {line}
-                </Text>
-              ))}
-              {section.items?.map((item) => (
-                <View key={item} style={styles.item}>
-                  <Text style={text('regular', 14, 22, colors.text2)}>•</Text>
-                  <Text style={text('regular', 14, 22, colors.text2, { flex: 1 })}>{item}</Text>
-                </View>
-              ))}
-            </View>
-          ))}
-          <Text style={text('regular', 12.5, 19, colors.gray, { paddingTop: 28 })}>시행일: {EFFECTIVE_DATE}</Text>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
-  );
+  return <PolicyPage title="개인정보 처리방침" intro="나란히(이하 '앱')는 이용자의 개인정보를 소중히 다루며, 개인정보 보호법 등 관련 법령을 지켜요." sections={SECTIONS} effectiveDate={EFFECTIVE_DATE} />;
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
-  header: { height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6 },
-  body: { paddingHorizontal: 22, paddingTop: 8, paddingBottom: 40 },
-  // 웹처럼 넓은 화면에서도 글줄이 너무 길어지지 않게 한다
-  page: { width: '100%', maxWidth: 640, alignSelf: 'center' },
-  section: { paddingTop: 26 },
-  subSection: { paddingTop: 12 },
-  item: { flexDirection: 'row', gap: 8, paddingTop: 6, paddingLeft: 2 },
-});
