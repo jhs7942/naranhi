@@ -30,16 +30,13 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const toast = useToast();
-  const { status, signInAsGuest, signInWithGoogle, signInWithNaver } = useAuth();
+  const { status, signInAsGuest, signInWithKakao, signInWithGoogle, signInWithNaver } = useAuth();
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
 
-  // TODO(현승): 카카오 로그인이 준비되면 카카오 버튼에 useAuth().signInWithKakao를 연결한다
-  const notConnected = () => toast('아직 연결하지 않았어요');
-
   /**
-   * 구글·네이버 로그인. 로그인되면 앱 첫 화면 결정(루트 레이아웃)이 알아서 다음 화면으로 보낸다
-   * @param name 실패 안내에 쓰는 이름 ('구글', '네이버')
+   * 카카오·구글·네이버 로그인. 로그인되면 앱 첫 화면 결정(루트 레이아웃)이 알아서 다음 화면으로 보낸다
+   * @param name 실패 안내에 쓰는 이름 ('카카오', '구글', '네이버')
    */
   const startWith = async (signIn: () => Promise<void>, name: string) => {
     if (status === 'mock') return toast('예시 데이터 모드에서는 로그인하지 않아요');
@@ -98,7 +95,7 @@ export default function LoginScreen() {
 
       <Text style={text('regular', 12, 18, colors.gray, { textAlign: 'center' })}>간편하게 시작하기</Text>
       <View style={styles.sns}>
-        <SnsButton label="카카오" background={KAKAO_YELLOW} onPress={notConnected}>
+        <SnsButton label="카카오" background={KAKAO_YELLOW} disabled={busy} onPress={() => startWith(signInWithKakao, '카카오')}>
           <View style={styles.kakao}>
             <Icon name="kakaoBubble" size={30} style={{ height: 26 }} />
             <Text style={styles.talk}>TALK</Text>
