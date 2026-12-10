@@ -1,12 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { Repositories, ScheduleRepository, SettingsStore, WishlistRepository } from '../repositories';
-import type { AlbumTheme, DiaryEntry, MemberId, NewDiaryEntry, ScheduleEvent, WishItem } from '../types';
-import { couple, seedEntries, seedEvents, seedPhotos, seedWishes } from './seed';
+import type { PhotoRepository, Repositories, ScheduleRepository, SettingsStore, WishlistRepository } from '../repositories';
+import { TEXT_SCALES, type AlbumTheme, type DiaryEntry, type MemberId, type NewDiaryEntry, type NewScheduleEvent, type NotifySettings, type Photo, type ScheduleEvent, type WishItem } from '../types';
+import { couple as seedCouple, MOCK_TODAY, seedEntries, seedEvents, seedNotices, seedPhotos, seedWishes } from './seed';
 
 const KEY_LOCAL_ENTRIES = 'naranhi/diary/localEntries';
 const KEY_OUTBOX = 'naranhi/sync/outbox';
 const KEY_ALBUM_THEME = 'naranhi/settings/albumTheme';
+const KEY_TEXT_SIZE = 'naranhi/settings/textSize';
+const KEY_NOTIFY = 'naranhi/settings/notify';
+
+const NOTIFY_ALL: NotifySettings = { miss: true, entry: true, heart: true, schedule: true, anniversary: true };
 
 export interface OutboxItem {
   id: string;
@@ -40,10 +44,13 @@ function byNewest(a: DiaryEntry, b: DiaryEntry) {
  */
 function createLocalFirstDiary() {
   let heartOverrides: Record<string, MemberId[]> = {};
+  /** 예시 글을 고친 내용. null은 지운 글. 앱을 다시 켜면 예시 글은 처음으로 돌아간다 */
+  const edits = new Map<string, string | null>();
 
   async function all(): Promise<DiaryEntry[]> {
     const local = await readJson<DiaryEntry[]>(KEY_LOCAL_ENTRIES, []);
-    return [...seedEntries, ...local]
+    return [...seedEntries.filter((e) => edits.get(e.id) !== null), ...local]
+      .map((e) => ({ ...e, body: edits.get(e.id) ?? e.body }))
       .map((e) => (heartOverrides[e.id] ? { ...e, heartedBy: heartOverrides[e.id] } : e))
       .sort(byNewest);
   }
@@ -82,6 +89,18 @@ function createLocalFirstDiary() {
       ]);
       return created;
     },
+    async updateEntry(entryId: string, body: string) {
+      const local = await readJson<DiaryEntry[]>(KEY_LOCAL_ENTRIES, []);
+      if (local.some((e) => e.id === entryId)) {
+        await AsyncStorage.setItem(KEY_LOCAL_ENTRIES, JSON.stringify(local.map((e) => (e.id === entryId ? { ...e, body } : e))));
+      } else edits.set(entryId, body);
+    },
+    async deleteEntry(entryId: string) {
+      const local = await readJson<DiaryEntry[]>(KEY_LOCAL_ENTRIES, []);
+      if (local.some((e) => e.id === entryId)) {
+        await AsyncStorage.setItem(KEY_LOCAL_ENTRIES, JSON.stringify(local.filter((e) => e.id !== entryId)));
+      } else edits.set(entryId, null);
+    },
     async toggleHeart(entryId: string, memberId: MemberId) {
       const target = (await all()).find((e) => e.id === entryId);
       if (!target) throw new Error(`entry not found: ${entryId}`);
@@ -94,7 +113,9 @@ function createLocalFirstDiary() {
   };
 }
 
-export function createSettingsStore(): SettingsStore {
+/** scope: 계정마다 따로 기억해야 하는 값(읽은 소식)의 자리 */
+export function createSettingsStore(scope = 'mock'): SettingsStore {
+  const keyNewsRead = `naranhi/u/${scope}/newsRead`;
   return {
     async getAlbumTheme() {
       const v = await AsyncStorage.getItem(KEY_ALBUM_THEME);
@@ -103,11 +124,22 @@ export function createSettingsStore(): SettingsStore {
     async setAlbumTheme(theme) {
       await AsyncStorage.setItem(KEY_ALBUM_THEME, theme);
     },
+    async getTextSize() {
+      const index = Number(await AsyncStorage.getItem(KEY_TEXT_SIZE));
+      return index in TEXT_SCALES ? index : 0;
+    },
+    async setTextSize(index) {
+      await AsyncStorage.setItem(KEY_TEXT_SIZE, String(index));
+    },
+    getNotify: async () => ({ ...NOTIFY_ALL, ...(await readJson<Partial<NotifySettings>>(KEY_NOTIFY, {})) }),
+    setNotify: (value) => AsyncStorage.setItem(KEY_NOTIFY, JSON.stringify(value)),
+    getNewsRead: () => readJson(keyNewsRead, { ids: [] }),
+    setNewsRead: (value) => AsyncStorage.setItem(keyNewsRead, JSON.stringify(value)),
   };
 }
 
 /** 위시리스트 (메모리). 앱을 다시 켜면 initial로 돌아간다. TODO(sync): 로컬 DB + outbox */
-export function createWishlist(initial: WishItem[] = seedWishes): WishlistRepository {
+function createWishlist(initial: WishItem[] = seedWishes): WishlistRepository {
   let items: WishItem[] = initial;
   let seq = 0;
   const nextId = (prefix: string) => `${prefix}-local-${Date.now()}-${(seq += 1)}`;
@@ -118,7 +150,7 @@ export function createWishlist(initial: WishItem[] = seedWishes): WishlistReposi
   return {
     listItems: async () => items,
     async toggleItem(wishId) {
-      update(wishId, (w) => ({ ...w, done: !w.done }));
+      update(wishId, (w) => ({ ...w, done: !w.done, doneAt: w.done ? undefined : `${MOCK_TODAY}T12:00:00+09:00` }));
     },
     async toggleSubGoal(wishId, subGoalId) {
       update(wishId, (w) => ({ ...w, subGoals: w.subGoals.map((s) => (s.id === subGoalId ? { ...s, done: !s.done } : s)) }));
@@ -131,7 +163,7 @@ export function createWishlist(initial: WishItem[] = seedWishes): WishlistReposi
         if (!saved) throw new Error(`wish not found: ${input.wishId}`);
         return saved;
       }
-      const created: WishItem = { id: nextId('w'), title: input.title, link: input.link, done: false, addedBy: input.addedBy, subGoals: added };
+      const created: WishItem = { id: nextId('w'), title: input.title, link: input.link, done: false, addedBy: input.addedBy, createdAt: `${MOCK_TODAY}T12:00:00+09:00`, subGoals: added };
       // 새 위시는 '하고 싶은 것' 맨 위에
       items = [created, ...items];
       return created;
@@ -146,43 +178,93 @@ export function createWishlist(initial: WishItem[] = seedWishes): WishlistReposi
   };
 }
 
-/** 일정 (메모리). 앱을 다시 켜면 initial로 돌아간다 */
-export function createSchedule(initial: ScheduleEvent[] = seedEvents): ScheduleRepository {
-  let events: ScheduleEvent[] = initial;
+/** 검정은 '만나는 날'이다 */
+export const kindOf = (input: NewScheduleEvent) => (input.color === 'black' ? ('meet' as const) : ('normal' as const));
+export const byDate = (a: ScheduleEvent, b: ScheduleEvent) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+
+/** 일정 (메모리). 앱을 다시 켜면 seedEvents로 돌아간다 */
+function createSchedule(): ScheduleRepository {
+  let events: ScheduleEvent[] = seedEvents;
   return {
     listEvents: async () => events,
     async createEvent(input) {
-      const created: ScheduleEvent = { id: `ev-local-${Date.now()}`, allDay: true, ...input };
-      events = [...events, created].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      const created: ScheduleEvent = { id: `ev-local-${Date.now()}`, allDay: true, kind: kindOf(input), ...input };
+      events = [...events, created].sort(byDate);
       return created;
+    },
+    async updateEvent(eventId, input) {
+      events = events.map((e) => (e.id === eventId ? { id: e.id, allDay: e.allDay, kind: kindOf(input), ...input } : e)).sort(byDate);
+    },
+    async deleteEvent(eventId) {
+      events = events.filter((e) => e.id !== eventId);
+    },
+  };
+}
+
+/** 사진 (메모리). 앱을 다시 켜면 seedPhotos 상태로 돌아간다 */
+function createPhotos(): PhotoRepository {
+  let photos: Photo[] = seedPhotos;
+  let seq = 0;
+  const me = seedCouple.meId;
+  /** 상대가 글귀를 쓴 사진인지. 글귀는 쓴 사람만 고치고, 그 사진도 그 사람만 지운다 */
+  const lockedFor = (photo: Photo, memberId: MemberId) => !!photo.caption && photo.captionBy !== memberId;
+  return {
+    listPhotos: async () => photos,
+    getPhoto: async (id) => photos.find((p) => p.id === id),
+    async setCaption(photoId, caption, memberId) {
+      const target = photos.find((p) => p.id === photoId);
+      if (!target) throw new Error(`photo not found: ${photoId}`);
+      if (lockedFor(target, memberId)) throw new Error('상대가 쓴 글귀는 고칠 수 없어요');
+      photos = photos.map((p) => (p.id === photoId ? { ...p, caption, captionBy: memberId } : p));
+    },
+    async addPhotos(input) {
+      const added = input.map(({ uri, ...rest }): Photo => ({ ...rest, id: `ph-local-${Date.now()}-${(seq += 1)}`, source: { uri }, uploadedBy: me, createdAt: new Date().toISOString() }));
+      photos = [...added, ...photos].sort((a, b) => (a.takenOn < b.takenOn ? 1 : a.takenOn > b.takenOn ? -1 : 0));
+      return added.map((p) => p.id);
+    },
+    async setFavorite(photoId, favorite) {
+      photos = photos.map((p) => (p.id === photoId ? { ...p, favorite } : p));
+    },
+    async deletePhoto(photoId) {
+      const target = photos.find((p) => p.id === photoId);
+      if (target && lockedFor(target, me)) throw new Error('상대가 글귀를 쓴 사진은 지울 수 없어요');
+      photos = photos.filter((p) => p.id !== photoId);
     },
   };
 }
 
 export function createMockRepositories(): Repositories {
+  let birthday: string | undefined = '2000-05-20';
+  let couple = seedCouple;
   return {
     // 목업: 연결 화면을 눌러 볼 수 있을 만큼만 흉내 낸다
     couple: {
       getCouple: async () => couple,
-      setStartDate: async () => {},
+      getMyBirthday: async () => birthday,
+      setBirthday: async (date) => {
+        birthday = date;
+      },
+      setStartDate: async (date) => {
+        couple = { ...couple, startDate: date };
+      },
       getInvite: async () => ({ code: 'SY-0315', expiresAt: new Date(Date.now() + 24 * 3_600_000 - 19 * 60_000).toISOString() }),
-      previewInvite: async (code) => (code === 'DH-2503' ? { status: 'ok', inviterName: '도현' } : { status: 'not_found' }),
+      previewInvite: async (code) => (code === 'DH-2503' ? { status: 'ok', inviterName: '현승', startDate: couple.startDate } : { status: 'not_found' }),
       redeemInvite: async (code) => (code === 'DH-2503' ? 'connected' : 'not_found'),
       cancelInvite: async () => {},
+      setName: async (name) => {
+        couple = { ...couple, members: couple.members.map((m) => (m.id === couple.meId ? { ...m, name, initial: name.charAt(0) } : m)) };
+      },
+      // 목업에서는 실제로 끊거나 지우지 않는다
+      disconnect: async () => {},
+      requestAccountDeletion: async () => {},
+      getAccountDeletion: async () => undefined,
+      cancelAccountDeletion: async () => {},
     },
     diary: createLocalFirstDiary(),
-    photos: {
-      listPhotos: async () => seedPhotos,
-      getPhoto: async (id) => seedPhotos.find((p) => p.id === id),
-      async pickRandomMemory(excludeId) {
-        // 네컷은 따로 모아 보므로 랜덤 추억에서는 일반 사진만
-        const candidates = seedPhotos.filter((p) => p.kind === 'photo' && p.id !== excludeId);
-        if (candidates.length === 0) return undefined;
-        return candidates[Math.floor(Math.random() * candidates.length)];
-      },
-    },
+    photos: createPhotos(),
     schedule: createSchedule(),
     wishlist: createWishlist(),
+    notices: { listNotices: async () => seedNotices, sendMiss: async () => {} },
     settings: createSettingsStore(),
   };
 }

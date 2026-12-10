@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { FieldLabel, SheetButtons, SheetInput, SheetScreen, SheetTitle } from '@/components/Sheet';
+import { useToast } from '@/components/Toast';
 import { Icon } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { WishItem } from '@/data/types';
@@ -36,15 +37,16 @@ export default function WishGoalScreen() {
 }
 
 function GoalForm({ wish, meId }: { wish?: WishItem; meId: WishItem['addedBy'] }) {
+  const toast = useToast();
   const repos = useRepositories();
   const [title, setTitle] = useState(wish?.title ?? '');
   const [link, setLink] = useState(wish?.link ?? '');
-  // 기존 위시에서 들어오면 하위 목표 한 칸을 미리 열어 둔다
+  // 기존 위시에서 들어오면 하위 목표 한 칸을 미리 열어 둔다. 비워 두면 저장하지 않는다
   const [subs, setSubs] = useState<SubDraft[]>(wish ? [{ key: 1, title: '', link: '' }] : []);
   const [nextKey, setNextKey] = useState(2);
   const [saving, setSaving] = useState(false);
 
-  const canSave = title.trim().length > 0 && subs.every((s) => s.title.trim().length > 0) && !saving;
+  const canSave = title.trim().length > 0 && subs.every((s) => s.title.trim().length > 0 || s.link.trim().length === 0) && !saving;
   const patch = (key: number, change: Partial<SubDraft>) => setSubs((list) => list.map((s) => (s.key === key ? { ...s, ...change } : s)));
   const addSub = () => {
     setSubs((list) => [...list, { key: nextKey, title: '', link: '' }]);
@@ -60,9 +62,11 @@ function GoalForm({ wish, meId }: { wish?: WishItem; meId: WishItem['addedBy'] }
         title: title.trim(),
         link: link.trim() || undefined,
         addedBy: meId,
-        newSubGoals: subs.map((s) => ({ title: s.title.trim(), link: s.link.trim() || undefined })),
+        newSubGoals: subs.filter((s) => s.title.trim()).map((s) => ({ title: s.title.trim(), link: s.link.trim() || undefined })),
       });
       router.back();
+    } catch {
+      toast('저장하지 못했어요. 다시 시도해 주세요.');
     } finally {
       setSaving(false);
     }
@@ -86,7 +90,7 @@ function GoalForm({ wish, meId }: { wish?: WishItem; meId: WishItem['addedBy'] }
               <View style={styles.number}>
                 <Text style={text('bold', 11.5, 14, colors.white)}>{i + 1}</Text>
               </View>
-              <FieldLabel label="하위 목표" note="필수" noteColor={colors.seo.fg} />
+              <FieldLabel label="하위 목표" />
             </View>
             <Pressable
               accessibilityRole="button"

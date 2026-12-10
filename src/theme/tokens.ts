@@ -27,6 +27,9 @@ export const colors = {
   red: '#e5484d',
   green: '#2fa45f',
   danger: '#cf3a2e',
+  /** 커플 연결의 차분한 경고색 (글자 / 테두리) */
+  warn: '#b56d65',
+  warnBorder: '#cc7f77',
   redSoft: '#fdeded',
   seo: { bg: '#faeedd', fg: '#c9741f' },
   do: { bg: '#e6ecf8', fg: '#3e63b8' },

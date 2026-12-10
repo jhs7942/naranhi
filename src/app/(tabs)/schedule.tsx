@@ -4,10 +4,10 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { MARKER_COLOR, ScheduleRow } from '@/components/ScheduleRow';
-import { AvatarPair, Fab, Icon, IconButton } from '@/components/ui';
+import { EVENT_COLORS, ScheduleRow } from '@/components/ScheduleRow';
+import { Fab, Icon, IconButton } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
-import type { DateKey, DiaryEntry, Member, Photo, ScheduleEvent } from '@/data/types';
+import type { DateKey, DiaryEntry, Photo, ScheduleEvent } from '@/data/types';
 import { dayCount, dDay, fmt, isSunday, parse, today, toKey } from '@/lib/date';
 import { colors, text } from '@/theme/tokens';
 
@@ -47,7 +47,7 @@ export default function ScheduleScreen() {
 
   if (!data) return <SafeAreaView edges={['top']} style={styles.screen} />;
   const { couple, events, entries } = data;
-  const nextMeet = events.find((e) => e.kind === 'meet' && e.date >= now);
+  const nextMeet = events.find((e) => e.kind === 'meet' && (e.endDate ?? e.date) >= now);
   const shiftMonth = (delta: number) => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + delta, 1));
 
   return (
@@ -57,7 +57,7 @@ export default function ScheduleScreen() {
         {nextMeet ? (
           <Pressable accessibilityRole="button" onPress={() => setSelected(nextMeet.date)} style={styles.meet}>
             <Text style={text('regular', 12.5, 17.5, colors.gray)}>다음 만남</Text>
-            <Text style={text('bold', 17, 23.8)}>{dDay(now, nextMeet.date)}</Text>
+            <Text style={text('bold', 17, 23.8)}>{nextMeet.date <= now ? 'D-day' : dDay(now, nextMeet.date)}</Text>
             <Text style={text('regular', 13, 18.2, colors.text2)}>{fmt.monthDayW(nextMeet.date)}</Text>
           </Pressable>
         ) : null}
@@ -66,11 +66,13 @@ export default function ScheduleScreen() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 88 }}>
         <View style={styles.monthRow}>
           <Text style={[text('bold', 17, 23.8), { flex: 1 }]}>{fmt.yearMonth(toKey(cursor))}</Text>
-          {selected ? (
+          {/* 다른 날을 골랐거나 다른 달을 보는 중이면 '오늘'로 돌아오는 버튼 */}
+          {(selected && selected !== now) || !now.startsWith(toKey(cursor).slice(0, 7)) ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => {
-                setSelected(null);
+                // 오늘 칸을 고른 상태로 만들어 오늘 일정과 기록을 바로 보여 준다
+                setSelected(now);
                 const d = parse(now);
                 setCursor(new Date(d.getFullYear(), d.getMonth(), 1));
               }}
@@ -100,6 +102,7 @@ export default function ScheduleScreen() {
                 isSelected={key === selected}
                 somethingSelected={!!selected && selected !== now}
                 photo={firstPhotoByDate.get(key)}
+                // 일정이 여러 개면 먼저 정한 일정의 색만 보여 준다
                 event={events.find((e) => coversDate(e, key))}
                 onPress={() => setSelected((s) => (s === key ? null : key))}
               />
@@ -113,11 +116,9 @@ export default function ScheduleScreen() {
           <DayDetail
             date={selected}
             dayNo={dayCount(couple.startDate, selected)}
-            today={now}
             events={events.filter((e) => coversDate(e, selected))}
             entries={entries.filter((e) => e.date === selected)}
             photo={firstPhotoByDate.get(selected)}
-            members={couple.members}
           />
         ) : (
           <Upcoming events={events.filter((e) => e.date > now)} today={now} />
@@ -191,10 +192,12 @@ function DayCell({
         ) : null}
         <Text style={text(bold ? 'bold' : 'regular', 16, 22.4, numColor)}>{day}</Text>
       </View>
-      <View style={styles.markerSlot}>{event ? <View style={[styles.marker, { backgroundColor: MARKER_COLOR[event.kind] }]} /> : null}</View>
+      <View style={styles.markerSlot}>{event ? <View style={[styles.marker, { backgroundColor: EVENT_COLORS[event.color] }]} /> : null}</View>
     </Pressable>
   );
 }
+
+const openEvent = (event: ScheduleEvent) => router.push({ pathname: '/event/[id]', params: { id: event.id } });
 
 function Upcoming({ events, today: now }: { events: ScheduleEvent[]; today: DateKey }) {
   return (
@@ -202,7 +205,7 @@ function Upcoming({ events, today: now }: { events: ScheduleEvent[]; today: Date
       <Text style={text('bold', 13, 18.2, colors.gray)}>다가오는 일정</Text>
       <View style={{ paddingTop: 6 }}>
         {events.map((e, i) => (
-          <ScheduleRow key={e.id} event={e} today={now} divider={i > 0} />
+          <ScheduleRow key={e.id} event={e} today={now} divider={i > 0} onPress={() => openEvent(e)} />
         ))}
       </View>
     </View>
@@ -212,39 +215,33 @@ function Upcoming({ events, today: now }: { events: ScheduleEvent[]; today: Date
 function DayDetail({
   date,
   dayNo,
-  today: now,
   events,
   entries,
   photo,
-  members,
 }: {
   date: DateKey;
   dayNo?: number;
-  today: DateKey;
   events: ScheduleEvent[];
   entries: DiaryEntry[];
   photo?: Photo;
-  members: readonly Member[];
 }) {
   const firstText = entries.find((e) => e.body)?.body;
   return (
     <View style={styles.detail}>
       <View style={styles.detailHead}>
         <Text style={text('bold', 17, 23.8)}>{fmt.longDay(date)}</Text>
-        <Text style={text('regular', 13, 18.2, colors.text2)}>
-          {dDay(now, date)}
-          {dayNo === undefined ? null : ` · ${dayNo}일째`}
-        </Text>
+        {dayNo === undefined || dayNo < 1 ? null : <Text style={text('regular', 13, 18.2, colors.text2)}>{dayNo}일째</Text>}
       </View>
       {events.map((e) => (
-        <Pressable key={e.id} accessibilityRole="button" style={styles.eventRow}>
-          <View style={[styles.eventBar, { backgroundColor: MARKER_COLOR[e.kind] }]} />
+        <Pressable key={e.id} accessibilityRole="button" onPress={() => openEvent(e)} style={styles.eventRow}>
+          <View style={[styles.eventBar, { backgroundColor: EVENT_COLORS[e.color] }]} />
           <View style={{ flex: 1 }}>
             <Text numberOfLines={1} style={text('medium', 15.5, 21.7)}>{e.title}</Text>
-            <Text style={text('regular', 12.5, 17.5, colors.gray)}>
-              {e.allDay ? '하루 종일' : ''}
-              {e.remindDaysBefore ? ` · 알림 ${e.remindDaysBefore}일 전` : ''}
-            </Text>
+            {e.memo ? (
+              <Text numberOfLines={1} style={text('regular', 12.5, 17.5, colors.gray)}>
+                {e.memo}
+              </Text>
+            ) : null}
           </View>
           <Icon name="chevronRight16" size={16} />
         </Pressable>
@@ -256,10 +253,7 @@ function DayDetail({
           style={styles.recordRow}>
           <View style={styles.recordThumb}>{photo ? <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}</View>
           <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-              <AvatarPair members={members} size={18} overlap={6} ring={1.5} />
-              <Text style={text('regular', 12.5, 17.5, colors.gray)}>이 날의 기록</Text>
-            </View>
+            <Text style={text('regular', 12.5, 17.5, colors.gray)}>이 날의 기록</Text>
             {firstText ? (
               <Text numberOfLines={1} style={text('batang', 15, 22.5)}>
                 {firstText}
