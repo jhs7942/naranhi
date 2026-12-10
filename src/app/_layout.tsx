@@ -87,6 +87,9 @@ function RootStack() {
   return (
     <>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.white } }}>
+        {/* 이용약관·개인정보 처리방침은 로그인 전에도 볼 수 있어야 한다 */}
+        <Stack.Screen name="terms" />
+        <Stack.Screen name="privacy" />
         <Stack.Protected guard={needsLogin || status === 'mock'}>
           <Stack.Screen name="login" />
         </Stack.Protected>

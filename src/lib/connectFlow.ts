@@ -20,17 +20,19 @@ export function backOr(href: Href) {
 /**
  * '나중에 연결하고 먼저 써 보기'를 누르면 이번 실행 동안은 연결 화면을 다시 띄우지 않는다.
  * 저장하지 않으므로, 혼자인 동안에는 앱을 새로 켤 때 연결 화면이 다시 나온다.
+ * 누른 계정만 미룬다. 저장소(repos)는 계정마다 새로 만들어지므로 그것으로 계정을 구분한다.
+ * (전에는 그냥 true/false라서, 로그아웃하고 다른 계정으로 들어와도 연결 화면이 건너뛰어졌다)
  */
-let skipped = false;
-export const skipConnect = () => {
-  skipped = true;
+let skippedFor: Repositories | undefined;
+export const skipConnect = (repos: Repositories) => {
+  skippedFor = repos;
 };
-const isConnectSkipped = () => skipped;
+const isConnectSkipped = (repos: Repositories) => skippedFor === repos;
 
 /** 아직 혼자면 이어서 할 커플 연결 화면, 이미 연결됐거나 미뤘으면 undefined (닉네임 → 내 생일 → 처음 만난 날 → 내 초대 코드) */
 export async function nextConnectStep(repos: Repositories): Promise<Href | undefined> {
   const [couple, birthday] = await Promise.all([repos.couple.getCouple(), repos.couple.getMyBirthday()]);
-  if (couple.members.length >= 2 || isConnectSkipped()) return undefined;
+  if (couple.members.length >= 2 || isConnectSkipped(repos)) return undefined;
   // 전에 하다 만 단계부터 이어서 보여 준다
   // 생일을 아직 안 넣었으면 처음부터: 닉네임을 먼저 정하고 생일로 넘어간다
   if (!birthday) return '/connect/nickname';
