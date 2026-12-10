@@ -125,6 +125,10 @@ export default function SettingsScreen() {
           <Row icon={icons.delete} label="계정 삭제" note="한 달 동안 보관한 뒤 모두 지워요" danger onPress={() => router.push('/settings/delete')} />
         </View>
         <Text style={text('regular', 12, 19, colors.gray, { textAlign: 'center', paddingTop: 14 })}>연결된 두 사람 외에는 누구도 기록을 볼 수 없어요</Text>
+        {/* 개인정보 처리방침. 설정 맨 아래 작은 글자 링크로 둔다 */}
+        <Text accessibilityRole="link" onPress={() => router.push('/privacy')} style={text('regular', 12, 19, colors.gray, { textAlign: 'center', paddingTop: 10, textDecorationLine: 'underline' })}>
+          개인정보 처리방침
+        </Text>
       </ScrollView>
 
       <BottomPanel visible={!!startDate} title="연애 시작일" message={partner ? '바꾸면 둘의 화면에 함께 반영돼요.' : undefined} onClose={() => setStartDate(undefined)}>

@@ -117,7 +117,14 @@ export default function LoginScreen() {
           <Text style={text('regular', 11, 16, colors.gray, { textDecorationLine: 'underline' })}>개발용: 로그인 없이 시작</Text>
         </Pressable>
       ) : null}
-      <Text style={text('regular', 11, 18, colors.gray, { textAlign: 'center', paddingTop: 12 })}>계속하면 이용약관 및 개인정보 처리방침에 동의해요.</Text>
+      <Text style={text('regular', 11, 18, colors.gray, { textAlign: 'center', paddingTop: 12 })}>
+        계속하면 이용약관 및{' '}
+        {/* 누르면 개인정보 처리방침을 연다. 이용약관은 아직 없어 글자만 둔다 */}
+        <Text accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ textDecorationLine: 'underline' }}>
+          개인정보 처리방침
+        </Text>
+        에 동의해요.
+      </Text>
     </View>
   );
 }
