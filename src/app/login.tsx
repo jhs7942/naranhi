@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +9,9 @@ import { useAuth } from '@/auth/AuthProvider';
 import { useToast } from '@/components/Toast';
 import { Icon } from '@/components/ui';
 import { colors, text } from '@/theme/tokens';
+
+// 웹에서 로그인 창(팝업)이 이 화면으로 돌아오면, 결과를 원래 창에 넘기고 팝업을 닫는다
+WebBrowser.maybeCompleteAuthSession();
 
 const KAKAO_YELLOW = '#fee500';
 const NAVER_GREEN = '#03c75a';
@@ -26,12 +30,25 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const toast = useToast();
-  const { status, signInAsGuest } = useAuth();
+  const { status, signInAsGuest, signInWithGoogle } = useAuth();
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
 
   // TODO(현승): 카카오 로그인이 준비되면 카카오 버튼에 useAuth().signInWithKakao를 연결한다
   const notConnected = () => toast('아직 연결하지 않았어요');
+
+  /** 구글 로그인. 로그인되면 앱 첫 화면 결정(루트 레이아웃)이 알아서 다음 화면으로 보낸다 */
+  const startWithGoogle = async () => {
+    if (status === 'mock') return toast('예시 데이터 모드에서는 로그인하지 않아요');
+    setBusy(true);
+    try {
+      await signInWithGoogle();
+    } catch {
+      toast('구글로 로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   /** 개발 중에만 쓰는 임시 계정 로그인 */
   const startAsGuest = async () => {
@@ -84,7 +101,7 @@ export default function LoginScreen() {
         <SnsButton label="네이버" background={NAVER_GREEN} onPress={notConnected}>
           <Icon name="naver" size={20} />
         </SnsButton>
-        <SnsButton label="Google" background={colors.white} border onPress={notConnected}>
+        <SnsButton label="Google" background={colors.white} border disabled={busy} onPress={startWithGoogle}>
           <Icon name="google" size={25} />
         </SnsButton>
       </View>
@@ -99,9 +116,10 @@ export default function LoginScreen() {
   );
 }
 
-function SnsButton({ label, background, border, onPress, children }: { label: string; background: string; border?: boolean; onPress: () => void; children: React.ReactNode }) {
+function SnsButton({ label, background, border, disabled, onPress, children }: { label: string; background: string; border?: boolean; disabled?: boolean; onPress: () => void; children: React.ReactNode }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label}로 시작하기`} onPress={onPress} style={{ alignItems: 'center', gap: 7 }}>
+    // disabled: 로그인 창이 열려 있는 동안 두 번 누르지 않게 한다
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label}로 시작하기`} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={{ alignItems: 'center', gap: 7 }}>
       <View style={[styles.round, { backgroundColor: background }, border && { borderWidth: 1, borderColor: GOOGLE_BORDER }]}>{children}</View>
       <Text style={text('regular', 10, 15, colors.gray)}>{label}</Text>
     </Pressable>

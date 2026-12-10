@@ -10,7 +10,7 @@ import { supabase } from '@/lib/supabase';
  * mock      : Supabase 설정이 없다. 로그인 없이 목업 데이터로 동작한다.
  * loading   : 저장된 세션을 읽는 중
  * signedOut : 로그인 화면을 보여 준다
- * signedIn  : 카카오 계정 또는 로그인 없이 시작한 임시 계정
+ * signedIn  : 카카오·구글 계정 또는 로그인 없이 시작한 임시 계정
  */
 export type AuthStatus = 'mock' | 'loading' | 'signedOut' | 'signedIn';
 
@@ -20,6 +20,8 @@ interface AuthValue {
   /** 로그인 없이 시작한 임시 계정인지. 나중에 카카오 계정을 연결할 수 있다 */
   isGuest: boolean;
   signInWithKakao(): Promise<void>;
+  /** 구글 계정으로 로그인한다. Supabase 대시보드에서 Google 로그인을 켜 두어야 한다 */
+  signInWithGoogle(): Promise<void>;
   /** 카카오 로그인 없이 시작한다. 서버에 임시 계정이 만들어져 동기화는 그대로 된다 */
   signInAsGuest(): Promise<void>;
   /** 이 기기에서만 로그아웃한다 */
@@ -28,7 +30,7 @@ interface AuthValue {
 
 const AuthContext = createContext<AuthValue | null>(null);
 
-/** 카카오 로그인 뒤 브라우저가 앱으로 돌아오는 주소. 로그인 화면으로 돌아온다 */
+/** 카카오·구글 로그인 뒤 브라우저가 앱으로 돌아오는 주소. 로그인 화면으로 돌아온다 */
 const REDIRECT_PATH = 'login';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -41,21 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  const signInWithKakao = useCallback(async () => {
-    if (!supabase) return;
-    const redirectTo = Linking.createURL(REDIRECT_PATH);
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: 'kakao',
-      options: { redirectTo, skipBrowserRedirect: true },
-    });
-    if (error) throw error;
-    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-    if (result.type !== 'success') return; // 사용자가 닫음
-    const tokens = readTokens(result.url);
-    if (!tokens) throw new Error('로그인 정보를 받지 못했어요');
-    const { error: sessionError } = await supabase.auth.setSession(tokens);
-    if (sessionError) throw sessionError;
-  }, []);
+  const signInWithKakao = useCallback(() => signInWithProvider('kakao'), []);
+  const signInWithGoogle = useCallback(() => signInWithProvider('google'), []);
 
   const signInAsGuest = useCallback(async () => {
     if (!supabase) return;
@@ -79,10 +68,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userId: session?.user.id,
       isGuest: session?.user.is_anonymous ?? false,
       signInWithKakao,
+      signInWithGoogle,
       signInAsGuest,
       signOut,
     };
-  }, [session, signInWithKakao, signInAsGuest, signOut]);
+  }, [session, signInWithKakao, signInWithGoogle, signInAsGuest, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -91,6 +81,28 @@ export function useAuth(): AuthValue {
   const value = useContext(AuthContext);
   if (!value) throw new Error('useAuth must be used inside <AuthProvider>');
   return value;
+}
+
+/**
+ * 카카오·구글 공통 로그인 흐름.
+ * Supabase가 준 로그인 주소를 앱 안 브라우저로 열고, 로그인이 끝나 앱 주소로 돌아오면
+ * 주소에 담긴 토큰으로 세션을 저장한다. 사용자가 창을 닫으면 아무 일도 하지 않는다.
+ */
+async function signInWithProvider(provider: 'kakao' | 'google') {
+  if (!supabase) return;
+  const redirectTo = Linking.createURL(REDIRECT_PATH);
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    // 구글은 계정을 고르는 화면을 늘 보여 준다. 여러 계정을 쓰는 사람이 다른 계정으로 바꿀 수 있게
+    options: { redirectTo, skipBrowserRedirect: true, queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined },
+  });
+  if (error) throw error;
+  const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+  if (result.type !== 'success') return; // 사용자가 닫음
+  const tokens = readTokens(result.url);
+  if (!tokens) throw new Error('로그인 정보를 받지 못했어요');
+  const { error: sessionError } = await supabase.auth.setSession(tokens);
+  if (sessionError) throw sessionError;
 }
 
 /** 돌아온 주소의 # 뒤에서 토큰을 꺼낸다 */

@@ -354,3 +354,15 @@
   - 뺀 사진은 저장할 때 사진첩에서도 지워짐. 상대가 글귀를 쓴 사진은 뺄 수 없다고 알림
   - 글과 사진을 모두 비우면 저장 대신 "기록 지우기"를 안내
 - 확인 못 한 것: "일정 추가 팝업이 안 뜸" — 예시 데이터에서는 정상. 실제 서버에서만 생기는 문제로 보이며, 테스트 계정을 만들지 않기로 해서 재현하지 못함
+
+[22] 구글 로그인 연결 (2026-12-10, 커밋 전)
+- 로그인 화면의 Google 버튼을 실제 구글 로그인에 연결 (src/app/login.tsx)
+  - 로그인 창이 열려 있는 동안 버튼을 다시 누르지 못하게 막음, 실패하면 안내 문구
+  - 구글 계정 고르는 화면을 늘 보여 줌 (여러 계정 쓰는 사람용)
+- 카카오와 구글이 같은 로그인 흐름을 함께 씀 (src/auth/AuthProvider.tsx의 signInWithProvider)
+  - signInWithKakao는 이름·동작 그대로 둠 → 현승님 카카오 작업과 겹치지 않음
+- 웹에서 로그인 팝업이 끝나면 원래 창으로 결과를 넘기도록 처리
+- 아직 할 일 (대시보드 설정, 직접 해야 함)
+  - Google Cloud에서 OAuth 클라이언트(웹 애플리케이션) 만들기, 리디렉션 URI: https://moulaqnzweufpguqtqtc.supabase.co/auth/v1/callback
+  - Supabase → Authentication → Providers → Google 켜고 Client ID/Secret 입력
+  - Supabase → Authentication → URL Configuration → Redirect URLs에 naranhi://** 와 웹 주소 추가
