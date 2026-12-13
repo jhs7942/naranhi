@@ -11,7 +11,7 @@ import { CONTACT_EMAIL, OPERATOR } from '@/lib/policy';
  */
 
 /** 이 방침을 적용하기 시작한 날. 내용을 바꾸면 날짜도 바꾸고, 바뀐 점을 앱에서 알린다 */
-const EFFECTIVE_DATE = '2026년 12월 11일';
+const EFFECTIVE_DATE = '2026년 12월 13일';
 
 const SECTIONS: PolicySection[] = [
   {
@@ -109,7 +109,18 @@ const SECTIONS: PolicySection[] = [
     lines: ['개인정보 침해에 대한 신고나 상담은 개인정보침해신고센터(국번 없이 118), 개인정보분쟁조정위원회(1833-6972)에도 할 수 있어요.'],
   },
   {
-    title: '10. 방침이 바뀔 때',
+    title: '10. 공식 SNS 계정에 남긴 의견',
+    lines: ['나란히 공식 Threads·Instagram 계정의 게시물에 남긴 답글과 댓글을 모아 서비스를 고치는 데 써요. 앱 회원 정보와는 연결하지 않아요.'],
+    items: [
+      '받는 정보: 공개된 답글·댓글의 내용, 작성자 아이디, 작성 시각, 게시물 주소',
+      '쓰는 목적: 오류 신고와 개선 의견을 종류별로 나누고, 같은 의견을 묶어서 살펴보기',
+      '처리를 맡기는 곳: Meta Platforms(Threads·Instagram에서 글을 가져올 때), Anthropic(Claude로 의견을 분류할 때), Notion Labs(분류한 의견을 정리할 때), Supabase Inc.(이미 읽은 글을 기록할 때). Anthropic과 Notion Labs의 서버는 미국에 있어요',
+      '보관 기간: 모은 날부터 1년. 지나면 지워요',
+      '지우기: 원래 답글·댓글을 지우거나 아래 문의처로 요청하면, 모아 둔 내용도 지워요',
+    ],
+  },
+  {
+    title: '11. 방침이 바뀔 때',
     lines: [`이 방침은 ${EFFECTIVE_DATE}부터 적용돼요. 내용이 바뀌면 적용 7일 전에 앱에서 알려 드려요.`],
   },
 ];
