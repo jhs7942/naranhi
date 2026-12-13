@@ -1,0 +1,15 @@
+# Dependabot 버전 업데이트: GitHub Actions(워크플로에서 쓰는 액션)만 켠다.
+# npm 패키지는 Expo SDK 버전과 맞춰야 해서 여기서 올리지 않는다 (SDK를 올릴 때 `npx expo install --fix`로 맞춘다).
+# 취약점이 발표된 npm 패키지의 보안 업데이트는 저장소 설정(Dependabot security updates)에서 따로 켜져 있다.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    # 한 달 치 액션 업데이트를 PR 하나로 묶는다
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(actions)"
