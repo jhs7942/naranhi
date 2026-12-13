@@ -75,6 +75,8 @@ export interface PhotoRepository {
   setFavorite(photoId: string, favorite: boolean): Promise<void>;
   /** 둘의 사진첩에서 지운다. 상대가 글귀를 쓴 사진이면 오류를 던진다 */
   deletePhoto(photoId: string): Promise<void>;
+  /** 기기 보관함에서 네컷으로 보이는 사진 수. 아직 실제로 찾지 않아 목업만 0이 아닌 값을 돌려준다 */
+  countFourCutCandidates(): Promise<number>;
 }
 
 export interface ScheduleRepository {

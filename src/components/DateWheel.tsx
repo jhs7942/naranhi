@@ -11,7 +11,7 @@ const VISIBLE = 5;
 const daysIn = (year: number, month: number) => new Date(year, month, 0).getDate();
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
-/** 연·월·일 휠 (커플 연결 1). 가운데 줄에 놓인 값이 선택된 값이다. 고를 수 있는 마지막 날은 max다 */
+/** 연·월·일 휠. 가운데 줄에 놓인 값이 선택된 값이다. 고를 수 있는 마지막 날은 max다 */
 export function DateWheel({ value, minYear, max, onChange }: { value: DateKey; minYear: number; max: DateKey; onChange: (next: DateKey) => void }) {
   const d = parse(value);
   const last = parse(max);

@@ -5,7 +5,7 @@ import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, T
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomPanel, PanelButton, PanelTextButton } from '@/components/BottomPanel';
-import { MonthCalendar } from '@/components/connect/MonthCalendar';
+import { MonthCalendar } from '@/components/MonthCalendar';
 import { useToast } from '@/components/Toast';
 import { Icon, IconButton } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';

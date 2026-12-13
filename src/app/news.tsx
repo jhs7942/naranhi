@@ -10,7 +10,7 @@ import { ScreenHeader } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { NewsRead } from '@/data/types';
 import { addDays, ago, fmt, toKey, today } from '@/lib/date';
-import { buildNews, type NewsItem } from '@/lib/news';
+import { loadNews, type NewsItem } from '@/lib/news';
 import { requestNotifyPermission, syncReminders } from '@/lib/reminders';
 import { useSendMiss } from '@/lib/useSendMiss';
 import { colors, text } from '@/theme/tokens';
@@ -23,15 +23,8 @@ export default function NewsScreen() {
   const [replying, setReplying] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const { data, error, reload, refresh, setData } = useQuery(async (r) => {
-    const [couple, events, entries, notices, notify, read] = await Promise.all([
-      r.couple.getCouple(),
-      r.schedule.listEvents(),
-      r.diary.listEntries(),
-      r.notices.listNotices(),
-      r.settings.getNotify(),
-      r.settings.getNewsRead(),
-    ]);
-    return { read, news: buildNews({ couple, events, entries, notices, notify, read, now: Date.now() }) };
+    const { read, news } = await loadNews(r, Date.now());
+    return { read, news };
   });
   useFocusEffect(useCallback(() => reload(), [reload]));
 

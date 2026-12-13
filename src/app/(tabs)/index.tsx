@@ -8,9 +8,9 @@ import { BURST_MS, BURST_SIZE, SentHeartBurst } from '@/components/SentHeartBurs
 import { Icon, IconButton } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
 import type { Couple, DateKey, Photo, ScheduleEvent } from '@/data/types';
-import { dayCount, dDay, fmt, today } from '@/lib/date';
+import { dayCount, fmt, meetDDay, nextMeet, today } from '@/lib/date';
 import { pickMemory } from '@/lib/memory';
-import { buildNews } from '@/lib/news';
+import { loadNews } from '@/lib/news';
 import { useSendMiss } from '@/lib/useSendMiss';
 import { colors, shadows, text } from '@/theme/tokens';
 
@@ -45,15 +45,8 @@ export default function HomeScreen() {
 
   // 종 아이콘의 안 읽은 표시. 홈 화면이 늦게 뜨지 않게 따로 불러온다
   const { data: hasNews, reload: reloadNews } = useQuery(async (r) => {
-    const [couple, events, entries, notices, notify, read] = await Promise.all([
-      r.couple.getCouple(),
-      r.schedule.listEvents(),
-      r.diary.listEntries(),
-      r.notices.listNotices(),
-      r.settings.getNotify(),
-      r.settings.getNewsRead(),
-    ]);
-    return buildNews({ couple, events, entries, notices, notify, read, now: Date.now() }).some((n) => n.unread);
+    const { news } = await loadNews(r, Date.now());
+    return news.some((n) => n.unread);
   });
   useFocusEffect(useCallback(() => reloadNews(), [reloadNews]));
 
@@ -77,7 +70,7 @@ export default function HomeScreen() {
   const { couple, events, photos } = data;
   const memory = demo ? findDemo(photos, demo) : photos.find((p) => p.id === seenIds.at(-1));
   // 여러 날 일정은 마지막 날까지 '다음 만남'으로 본다
-  const nextMeet = events.find((e) => e.kind === 'meet' && (e.endDate ?? e.date) >= now);
+  const meet = nextMeet(events, now);
 
   const showAnother = () => {
     const next = pickMemory(photos, seenIds);
@@ -104,7 +97,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.gray} />}>
         <View style={{ zIndex: 2 }} onLayout={(e) => setDdayHeight(e.nativeEvent.layout.height)}>
-          <DDaySection count={dayCount(couple.startDate, now)} nextMeet={nextMeet} today={now} onPressMeet={() => setShowEgg((v) => !v)} />
+          <DDaySection count={dayCount(couple.startDate, now)} nextMeet={meet} today={now} onPressMeet={() => setShowEgg((v) => !v)} />
         </View>
 
         {memory ? <MemorySection photo={memory} couple={couple} onShuffle={showAnother} /> : <EmptyMemory />}
@@ -151,7 +144,7 @@ function DDaySection({ count, nextMeet, today: now, onPressMeet }: { count?: num
             <Text numberOfLines={1} style={[text('bold', 16, 22), { flexShrink: 1 }]}>
               {nextMeet.title}
             </Text>
-            <Text style={text('bold', 24, 30, colors.ink, { letterSpacing: -0.48 })}>{nextMeet.date <= now ? 'D-day' : dDay(now, nextMeet.date)}</Text>
+            <Text style={text('bold', 24, 30, colors.ink, { letterSpacing: -0.48 })}>{meetDDay(nextMeet, now)}</Text>
           </View>
           <Text style={text('regular', 13, 16.25, colors.text2)}>{fmt.monthDayW(nextMeet.date)}</Text>
         </Pressable>

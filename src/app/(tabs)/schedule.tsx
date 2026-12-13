@@ -8,7 +8,7 @@ import { EVENT_COLORS, ScheduleRow } from '@/components/ScheduleRow';
 import { Fab, Icon, IconButton } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
 import type { DateKey, DiaryEntry, Photo, ScheduleEvent } from '@/data/types';
-import { dayCount, dDay, fmt, isSunday, parse, today, toKey } from '@/lib/date';
+import { dayCount, fmt, isSunday, meetDDay, nextMeet, parse, today, toKey } from '@/lib/date';
 import { colors, text } from '@/theme/tokens';
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
@@ -47,18 +47,18 @@ export default function ScheduleScreen() {
 
   if (!data) return <SafeAreaView edges={['top']} style={styles.screen} />;
   const { couple, events, entries } = data;
-  const nextMeet = events.find((e) => e.kind === 'meet' && (e.endDate ?? e.date) >= now);
+  const meet = nextMeet(events, now);
   const shiftMonth = (delta: number) => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + delta, 1));
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <View style={styles.header}>
         <Text style={text('bold', 28, 39.2, colors.ink, { letterSpacing: -0.56 })}>일정</Text>
-        {nextMeet ? (
-          <Pressable accessibilityRole="button" onPress={() => setSelected(nextMeet.date)} style={styles.meet}>
+        {meet ? (
+          <Pressable accessibilityRole="button" onPress={() => setSelected(meet.date)} style={styles.meet}>
             <Text style={text('regular', 12.5, 17.5, colors.gray)}>다음 만남</Text>
-            <Text style={text('bold', 17, 23.8)}>{nextMeet.date <= now ? 'D-day' : dDay(now, nextMeet.date)}</Text>
-            <Text style={text('regular', 13, 18.2, colors.text2)}>{fmt.monthDayW(nextMeet.date)}</Text>
+            <Text style={text('bold', 17, 23.8)}>{meetDDay(meet, now)}</Text>
+            <Text style={text('regular', 13, 18.2, colors.text2)}>{fmt.monthDayW(meet.date)}</Text>
           </Pressable>
         ) : null}
       </View>

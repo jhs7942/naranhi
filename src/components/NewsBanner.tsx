@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useRepositories } from '@/data/DataProvider';
 import type { NotifySettings } from '@/data/types';
-import { buildNews, type NewsItem } from '@/lib/news';
+import { loadNews, type NewsItem } from '@/lib/news';
 import { syncReminders } from '@/lib/reminders';
 import { colors, shadows, text } from '@/theme/tokens';
 import { NewsIcon } from './NewsIcon';
@@ -38,16 +38,8 @@ export function NewsBanner() {
     const check = async () => {
       if (AppState.currentState !== 'active') return;
       syncReminders(repos).catch(() => undefined);
-      const [couple, events, entries, notices, notify, read] = await Promise.all([
-        repos.couple.getCouple(),
-        repos.schedule.listEvents(),
-        repos.diary.listEntries(),
-        repos.notices.listNotices(),
-        repos.settings.getNotify(),
-        repos.settings.getNewsRead(),
-      ]);
+      const { news, notify } = await loadNews(repos, Date.now());
       if (!alive) return;
-      const news = buildNews({ couple, events, entries, notices, notify, read, now: Date.now() });
       const before = known.current;
       known.current = new Set([...(before ?? []), ...news.map((n) => n.id)]);
       // 앱을 켤 때 이미 있던 소식은 알림함에서 본다

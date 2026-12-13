@@ -13,7 +13,6 @@ import type { AlbumTheme, Photo } from '@/data/types';
 import { fmt, monthKey, today } from '@/lib/date';
 import { withParticle } from '@/lib/korean';
 import { fourCutLayoutOf, pickPhotos } from '@/lib/photoFile';
-import { supabase } from '@/lib/supabase';
 import { colors, shadows, text } from '@/theme/tokens';
 
 /** 한 번에 올릴 수 있는 장수 */
@@ -40,8 +39,8 @@ export default function AlbumScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const toast = useToast();
   const { data, reload } = useQuery(async (r) => {
-    const [photos, couple] = await Promise.all([r.photos.listPhotos(), r.couple.getCouple()]);
-    return { photos, couple };
+    const [photos, couple, fourCutCandidates] = await Promise.all([r.photos.listPhotos(), r.couple.getCouple(), r.photos.countFourCutCandidates()]);
+    return { photos, couple, fourCutCandidates };
   });
   const photos = data?.photos;
   // 사진을 지우거나 글귀를 쓰고 돌아오면 반영
@@ -139,7 +138,7 @@ export default function AlbumScreen() {
           {!photos || !theme ? null : (tab === 'fourcut' ? fourCuts : plain).length === 0 ? (
             <Text style={text('regular', 14, 23, colors.gray, { textAlign: 'center', paddingTop: 160 })}>{tab === 'fourcut' ? '아직 올린 네컷이 없어요' : '아직 올린 사진이 없어요'}</Text>
           ) : tab === 'fourcut' ? (
-            <FourCutMasonry items={fourCuts} />
+            <FourCutMasonry items={fourCuts} candidates={data?.fourCutCandidates ?? 0} />
           ) : theme === 'polaroid' ? (
             <PolaroidAlbum photos={plain} />
           ) : theme === 'film' ? (
@@ -409,17 +408,17 @@ function FilmAlbum({ photos }: { photos: Photo[] }) {
 /* ---------- 네컷 메이슨리 (77:2) ---------- */
 const FOURCUT_RATIO: Record<string, number> = { strip: 3, grid: 1.5, tall: 2.4, wide: 129 / 358 };
 
-function FourCutMasonry({ items }: { items: Photo[] }) {
+function FourCutMasonry({ items, candidates }: { items: Photo[]; candidates: number }) {
   const toast = useToast();
   const { width } = useWindowDimensions();
   const colW = (width - 32 - 28) / 3;
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 96 }}>
-      {/* TODO: 보관함에서 네컷을 찾아 주는 기능. 실제로 찾지 않으므로 목업에서만 보여 준다 */}
-      {supabase ? null : (
+      {/* 보관함에서 네컷을 찾아 주는 기능. 찾은 사진이 있을 때만 보여 준다 */}
+      {candidates === 0 ? null : (
         <View style={{ paddingTop: 10, paddingHorizontal: 16 }}>
           <Pressable accessibilityRole="button" onPress={() => toast(NOT_READY)} style={styles.banner}>
-            <Text style={[text('bold', 13, 18.2), { flex: 1 }]}>보관함에서 네컷으로 보이는 사진 4장을 찾았어요</Text>
+            <Text style={[text('bold', 13, 18.2), { flex: 1 }]}>보관함에서 네컷으로 보이는 사진 {candidates}장을 찾았어요</Text>
             <Text style={text('regular', 13, 18.2, colors.gray)}>›</Text>
           </Pressable>
         </View>

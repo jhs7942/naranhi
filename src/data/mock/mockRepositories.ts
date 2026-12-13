@@ -210,6 +210,8 @@ function createPhotos(): PhotoRepository {
   const lockedFor = (photo: Photo, memberId: MemberId) => !!photo.caption && photo.captionBy !== memberId;
   return {
     listPhotos: async () => photos,
+    // 피그마 시안처럼 배너를 보여 주려고 4장을 찾은 것으로 한다
+    countFourCutCandidates: async () => 4,
     getPhoto: async (id) => photos.find((p) => p.id === id),
     async setCaption(photoId, caption, memberId) {
       const target = photos.find((p) => p.id === photoId);

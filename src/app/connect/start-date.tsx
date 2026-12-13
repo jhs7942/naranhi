@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ConnectLayout, PrimaryButton } from '@/components/connect/ConnectLayout';
-import { MonthCalendar } from '@/components/connect/MonthCalendar';
+import { MonthCalendar } from '@/components/MonthCalendar';
 import { useToast } from '@/components/Toast';
 import { useRepositories } from '@/data/DataProvider';
 import type { DateKey } from '@/data/types';

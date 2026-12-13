@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/AuthProvider';
 import { BottomPanel, PanelButton } from '@/components/BottomPanel';
 import { ConfirmPanel } from '@/components/ConfirmPanel';
-import { MonthCalendar } from '@/components/connect/MonthCalendar';
+import { MonthCalendar } from '@/components/MonthCalendar';
 import { NOT_READY, useToast } from '@/components/Toast';
 import { Icon, ScreenHeader } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';

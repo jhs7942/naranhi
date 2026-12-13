@@ -1,4 +1,4 @@
-import type { DateKey } from '@/data/types';
+import type { DateKey, ScheduleEvent } from '@/data/types';
 import { MOCK_TODAY } from '@/data/mock/seed';
 import { supabase } from '@/lib/supabase';
 
@@ -102,6 +102,16 @@ export function dDay(from: DateKey, to: DateKey): string {
   const n = diffDays(from, to);
   if (n === 0) return 'D-day';
   return n > 0 ? `D-${n}` : `D+${-n}`;
+}
+
+/** 오늘이거나 그 뒤의 첫 만남(events는 날짜 오름차순). 여러 날 이어지는 만남은 끝나는 날까지 다음 만남이다 */
+export function nextMeet(events: readonly ScheduleEvent[], now: DateKey): ScheduleEvent | undefined {
+  return events.find((e) => e.kind === 'meet' && (e.endDate ?? e.date) >= now);
+}
+
+/** 만남까지 남은 날. 이미 시작한(진행 중인) 만남은 D-day */
+export function meetDDay(meet: ScheduleEvent, now: DateKey): string {
+  return meet.date <= now ? 'D-day' : dDay(now, meet.date);
 }
 
 export function monthKey(k: DateKey): string {

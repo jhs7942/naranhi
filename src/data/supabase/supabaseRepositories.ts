@@ -553,6 +553,8 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
         return localPhotos();
       },
       getPhoto: async (id) => (await localPhotos()).find((p) => p.id === id),
+      // TODO: 보관함에서 네컷을 찾는 기능. 아직 찾지 않는다
+      countFourCutCandidates: async () => 0,
       async addPhotos(input) {
         const { couple } = await loadCouple();
         const added = input.map(({ uri, ...rest }): LocalPhoto => {

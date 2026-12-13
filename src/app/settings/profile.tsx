@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInpu
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomPanel, PanelButton } from '@/components/BottomPanel';
-import { DateWheel } from '@/components/connect/DateWheel';
+import { DateWheel } from '@/components/DateWheel';
 import { NOT_READY, useToast } from '@/components/Toast';
 import { ScreenHeader } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';

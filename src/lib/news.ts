@@ -1,3 +1,4 @@
+import type { Repositories } from '@/data/repositories';
 import type { Couple, DateKey, DiaryEntry, NewsRead, Notice, NotifySettings, ScheduleEvent } from '@/data/types';
 import { addDays, dayCount, diffDays, fmt, parse, today } from './date';
 import { withParticle } from './korean';
@@ -77,6 +78,19 @@ export interface NewsItem {
 const REMINDER_DAYS = 7;
 
 /** 상대가 한 일과 지난 일정 알림을 합쳐 최신 순으로 돌려준다 */
+/** 저장소에서 소식에 필요한 것을 읽어 소식 목록을 만든다. 홈 종 아이콘·알림함·배너가 같은 기준을 쓰도록 여기서만 읽는다 */
+export async function loadNews(repos: Repositories, now: number): Promise<{ news: NewsItem[]; read: NewsRead; notify: NotifySettings }> {
+  const [couple, events, entries, notices, notify, read] = await Promise.all([
+    repos.couple.getCouple(),
+    repos.schedule.listEvents(),
+    repos.diary.listEntries(),
+    repos.notices.listNotices(),
+    repos.settings.getNotify(),
+    repos.settings.getNewsRead(),
+  ]);
+  return { news: buildNews({ couple, events, entries, notices, notify, read, now }), read, notify };
+}
+
 export function buildNews(input: { couple: Couple; events: ScheduleEvent[]; entries: DiaryEntry[]; notices: Notice[]; notify: NotifySettings; read: NewsRead; now: number }): NewsItem[] {
   const { couple, events, entries, notices, notify, read, now } = input;
   const partner = couple.members.find((m) => m.id !== couple.meId);

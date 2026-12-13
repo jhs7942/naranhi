@@ -12,7 +12,7 @@ const SUNDAY = '#d88b86';
 const MIN_YEAR = 1950;
 
 /**
- * 날짜 하나를 고르는 달력 (커플 연결 2). max보다 뒤의 날은 고를 수 없다.
+ * 날짜 하나를 고르는 달력. max보다 뒤의 날은 고를 수 없다.
  * 화살표로는 몇 년 전까지 가기 힘들어서, 연·월 글자를 누르면 휠로 바꿔 고를 수 있다.
  */
 export function MonthCalendar({ value, max, onChange }: { value: DateKey; max: DateKey; onChange: (next: DateKey) => void }) {

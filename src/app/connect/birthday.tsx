@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ConnectLayout, OutlineButton, PrimaryButton } from '@/components/connect/ConnectLayout';
-import { DateWheel } from '@/components/connect/DateWheel';
+import { DateWheel } from '@/components/DateWheel';
 import { useToast } from '@/components/Toast';
 import { Icon } from '@/components/ui';
 import { useRepositories } from '@/data/DataProvider';

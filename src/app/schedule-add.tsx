@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { MonthCalendar } from '@/components/connect/MonthCalendar';
+import { MonthCalendar } from '@/components/MonthCalendar';
 import { EVENT_COLORS } from '@/components/ScheduleRow';
 import { FieldLabel, SheetButtons, SheetInput, SheetScreen, SheetTitle } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
