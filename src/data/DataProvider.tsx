@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { supabase } from '@/lib/supabase';
+import { onDataChanged } from './changes';
 import { createMockRepositories } from './mock/mockRepositories';
 import type { Repositories } from './repositories';
 import { createSupabaseRepositories } from './supabase/supabaseRepositories';
@@ -54,6 +55,9 @@ export function useQuery<T>(load: (repos: Repositories) => Promise<T>, deps: unk
   }, [repos, version, ...deps]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
+
+  // 뒤에서 서버 동기화가 끝나면 새로 받은 내용으로 다시 그린다
+  useEffect(() => onDataChanged(reload), [reload]);
 
   // 앱을 다시 열었을 때 상대가 그사이 남긴 내용을 반영한다
   useEffect(() => {

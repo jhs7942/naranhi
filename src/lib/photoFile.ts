@@ -60,10 +60,17 @@ export async function pickPhotos(limit: number): Promise<PickedPhoto[]> {
   if (result.canceled) return [];
   const picked: PickedPhoto[] = [];
   // 큰 사진 여러 장을 한꺼번에 풀면 메모리가 모자랄 수 있어 한 장씩 한다. 웹은 고르는 수를 제한하지 못해 여기서 자른다
-  for (const asset of result.assets.slice(0, limit)) {
-    // 찍은 날은 크기를 줄이기 전에 읽는다. 줄여서 다시 저장하면 촬영 정보가 지워진다
-    const takenOn = await takenDateOf(asset);
-    picked.push({ ...(await shrink(asset)), takenOn });
+  // 여러 장은 3장씩 함께 줄인다. 한 장씩 차례로 하면 고른 뒤 화면이 오래 멈춰 있었다
+  const assets = result.assets.slice(0, limit);
+  for (let i = 0; i < assets.length; i += 3) {
+    const batch = await Promise.all(
+      assets.slice(i, i + 3).map(async (asset) => {
+        // 찍은 날은 크기를 줄이기 전에 읽는다. 줄여서 다시 저장하면 촬영 정보가 지워진다
+        const takenOn = await takenDateOf(asset);
+        return { ...(await shrink(asset)), takenOn };
+      }),
+    );
+    picked.push(...batch);
   }
   return picked;
 }

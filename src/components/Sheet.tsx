@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, text } from '@/theme/tokens';
@@ -15,12 +15,15 @@ import { Icon } from './ui';
 export function SheetScreen({ top, children }: { top?: number; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const fitContent = top === undefined;
+  const dim = useRef<ComponentRef<typeof View>>(null);
+  const androidLift = useAndroidKeyboardLift(dim);
   return (
-    <View style={styles.dim}>
+    // 안드로이드: 키보드가 가리는 만큼 시트를 밀어 올린다 (아래 useAndroidKeyboardLift)
+    <View ref={dim} style={[styles.dim, { paddingBottom: androidLift }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={() => router.back()} style={StyleSheet.absoluteFill} />
-      {/* 낮은 시트는 키보드에 통째로 가려지므로 안드로이드에서도 키보드만큼 올린다 */}
+      {/* 아이폰은 KeyboardAvoidingView가 키보드만큼 올려 준다 */}
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' || fitContent ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[styles.sheet, fitContent ? styles.sheetFit : { marginTop: insets.top + top }]}>
         <View style={styles.grabber} />
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 20, paddingBottom: insets.bottom + 12 }}>
@@ -29,6 +32,33 @@ export function SheetScreen({ top, children }: { top?: number; children: ReactNo
       </KeyboardAvoidingView>
     </View>
   );
+}
+
+/**
+ * 안드로이드에서 키보드가 시트를 가리는 높이.
+ * 안드로이드는 화면 끝까지 그리는 방식(edge-to-edge)이라 키보드가 떠도 화면이 줄어들지 않고,
+ * 투명 모달 안의 KeyboardAvoidingView는 올라가는 높이를 잘못 재는 일이 많았다.
+ * 그래서 키보드 윗변과 이 화면의 아랫변을 직접 비교해 겹치는 만큼만 올린다.
+ * (전에는 한줄쓰기 창이 키보드에 가려 쓰는 글이 보이지 않았다)
+ */
+function useAndroidKeyboardLift(target: RefObject<ComponentRef<typeof View> | null>) {
+  const [lift, setLift] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      const keyboardTop = e.endCoordinates.screenY;
+      target.current?.measureInWindow((_x, y, _w, height) => {
+        // 화면이 이미 줄어들었으면(키보드 위에서 끝나면) 겹치는 게 없어 0이 된다
+        setLift(Math.max(0, y + height - keyboardTop));
+      });
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setLift(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [target]);
+  return lift;
 }
 
 export function SheetTitle({ children }: { children: string }) {
