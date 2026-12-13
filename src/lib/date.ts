@@ -1,4 +1,4 @@
-import type { DateKey } from '@/data/types';
+import type { DateKey, ScheduleEvent } from '@/data/types';
 import { MOCK_TODAY } from '@/data/mock/seed';
 import { supabase } from '@/lib/supabase';
 
@@ -29,6 +29,13 @@ export function addDays(key: DateKey, days: number): DateKey {
   return toKey(d);
 }
 
+/** 한 달 뒤 같은 날. 그 달에 없는 날이면 마지막 날 (1월 31일 → 2월 28일) */
+export function addMonth(key: DateKey): DateKey {
+  const d = parse(key);
+  const last = new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate();
+  return toKey(new Date(d.getFullYear(), d.getMonth() + 1, Math.min(d.getDate(), last)));
+}
+
 /** b - a (일) */
 export function diffDays(a: DateKey, b: DateKey): number {
   return Math.round((parse(b).getTime() - parse(a).getTime()) / 86_400_000);
@@ -50,6 +57,10 @@ export function isSunday(key: DateKey): boolean {
 export const fmt = {
   /** 12월 3일 목요일 */
   longDay: (k: DateKey) => `${parse(k).getMonth() + 1}월 ${parse(k).getDate()}일 ${weekday(k)}요일`,
+  /** 2026년 12월 5일 */
+  fullDay: (k: DateKey) => `${parse(k).getFullYear()}년 ${parse(k).getMonth() + 1}월 ${parse(k).getDate()}일`,
+  /** 12월 5일 */
+  monthDay: (k: DateKey) => `${parse(k).getMonth() + 1}월 ${parse(k).getDate()}일`,
   /** 12월 5일 토 */
   monthDayW: (k: DateKey) => `${parse(k).getMonth() + 1}월 ${parse(k).getDate()}일 ${weekday(k)}`,
   /** 2026년 12월 */
@@ -79,11 +90,47 @@ export const fmt = {
   },
 };
 
+/** 방금 / 12분 전 / 오후 9:40 */
+export function ago(iso: string, now = Date.now()): string {
+  const minutes = Math.floor((now - new Date(iso).getTime()) / 60_000);
+  if (minutes < 0 || minutes >= 60) return fmt.time(iso);
+  return minutes === 0 ? '방금' : `${minutes}분 전`;
+}
+
+/** 시각이 속한 날짜. fmt.time과 같은 한국 시간 기준 (TODO: 기기 시간대 설정 반영) */
+export function dayOf(iso: string): DateKey {
+  const d = new Date(new Date(iso).getTime() + 9 * 3_600_000);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+/** 오늘 / 어제 / 12월 1일 */
+export function dayLabel(iso: string, todayKey: DateKey): string {
+  const day = dayOf(iso);
+  if (day === todayKey) return '오늘';
+  return day === addDays(todayKey, -1) ? '어제' : fmt.monthDay(day);
+}
+
+/** 방금 / 12분 전 / 3시간 전 / 오후 9:40 (어제부터) */
+export function newsTime(iso: string, todayKey: DateKey, now: number): string {
+  const hours = Math.floor((now - new Date(iso).getTime()) / 3_600_000);
+  return hours >= 1 && hours < 24 && dayOf(iso) === todayKey ? `${hours}시간 전` : ago(iso, now);
+}
+
 /** D-2 / D-day / D+1 */
 export function dDay(from: DateKey, to: DateKey): string {
   const n = diffDays(from, to);
   if (n === 0) return 'D-day';
   return n > 0 ? `D-${n}` : `D+${-n}`;
+}
+
+/** 오늘이거나 그 뒤의 첫 만남(events는 날짜 오름차순). 여러 날 이어지는 만남은 끝나는 날까지 다음 만남이다 */
+export function nextMeet(events: readonly ScheduleEvent[], now: DateKey): ScheduleEvent | undefined {
+  return events.find((e) => e.kind === 'meet' && (e.endDate ?? e.date) >= now);
+}
+
+/** 만남까지 남은 날. 이미 시작한(진행 중인) 만남은 D-day */
+export function meetDDay(meet: ScheduleEvent, now: DateKey): string {
+  return meet.date <= now ? 'D-day' : dDay(now, meet.date);
 }
 
 export function monthKey(k: DateKey): string {

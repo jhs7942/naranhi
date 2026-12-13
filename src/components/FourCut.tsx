@@ -1,13 +1,24 @@
 import { Image } from 'expo-image';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
-import type { FourCutLayout, PhotoSource } from '@/data/types';
+import type { FourCutLayout, Photo, PhotoSource } from '@/data/types';
 
-/**
- * 네컷 사진. 목업에선 같은 날 사진 4장을 레이아웃에 맞춰 합성해 보여준다.
- * TODO: 실제 앱에선 업로드된 네컷 이미지 한 장을 그대로 보여준다.
- */
-export function FourCut({
+/** 네컷 사진 한 장. 올린 이미지는 그대로, 목업의 예시(require 이미지)는 사진 4장을 합쳐 흉내 낸다 */
+export function FourCutPhoto({ photo, all, width, height, style }: { photo: Photo; all: Photo[]; width: number; height: number; style?: StyleProp<ViewStyle> }) {
+  const { source } = photo;
+  // 웹에서는 require 이미지도 { uri } 모양이라, 앱에서 올린 사진인지는 예시 사진 id로 가른다
+  if (!/^ph-\d+$/.test(photo.id)) {
+    return (
+      <View style={[{ width, height, borderRadius: 3, backgroundColor: '#1d1d1b' }, style]}>
+        <Image source={source} style={{ width, height, borderRadius: 3 }} contentFit="cover" />
+      </View>
+    );
+  }
+  const start = all.indexOf(photo);
+  return <FourCut sources={[0, 1, 2, 3].map((k) => all[(start + k) % all.length].source)} layout={photo.fourCutLayout ?? 'grid'} width={width} height={height} style={style} />;
+}
+
+function FourCut({
   sources,
   layout,
   width,

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { supabase } from '@/lib/supabase';
@@ -24,7 +25,12 @@ export function useRepositories(): Repositories {
   return repos;
 }
 
-/** 저장소 호출 결과를 상태로 들고 있는 작은 훅. reload()로 다시 불러온다. */
+/**
+ * 저장소 호출 결과를 상태로 들고 있는 작은 훅.
+ * - reload(): 다시 불러오라고 알리기만 한다 (화면에 돌아왔을 때)
+ * - refresh(): 다 불러올 때까지 기다릴 수 있다 (당겨서 새로고침)
+ * - 앱이 뒤에 있다가 앞으로 오면 알아서 다시 불러온다
+ */
 export function useQuery<T>(load: (repos: Repositories) => Promise<T>, deps: unknown[] = []) {
   const repos = useRepositories();
   const [data, setData] = useState<T | undefined>(undefined);
@@ -34,7 +40,11 @@ export function useQuery<T>(load: (repos: Repositories) => Promise<T>, deps: unk
   useEffect(() => {
     let alive = true;
     load(repos).then(
-      (v) => alive && setData(v),
+      (v) => {
+        if (!alive) return;
+        setData(v);
+        setError(undefined);
+      },
       (e) => alive && setError(e),
     );
     return () => {
@@ -44,5 +54,23 @@ export function useQuery<T>(load: (repos: Repositories) => Promise<T>, deps: unk
   }, [repos, version, ...deps]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  return { data, error, loading: data === undefined && !error, reload, setData };
+
+  // 앱을 다시 열었을 때 상대가 그사이 남긴 내용을 반영한다
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') reload();
+    });
+    return () => subscription.remove();
+  }, [reload]);
+
+  const refresh = async () => {
+    try {
+      setData(await load(repos));
+      setError(undefined);
+    } catch (e) {
+      setError(e);
+    }
+  };
+
+  return { data, error, loading: data === undefined && !error, reload, refresh, setData };
 }

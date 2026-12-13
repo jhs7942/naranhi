@@ -1,111 +1,102 @@
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import type { Couple, DateKey, DiaryEntry, Photo } from '@/data/types';
 import { parse, weekday } from '@/lib/date';
 import { colors, text } from '@/theme/tokens';
-import { FourCut } from './FourCut';
-import { Avatar } from './ui';
+import { FourCutPhoto } from './FourCut';
 
-const THUMB = 66;
 const MAX_THUMBS = 4;
+const THUMB_GAP = 4;
+/** 줄의 좌우 여백, 날짜 칸 폭, 날짜와 내용 사이 */
+const SIDE = 20;
+const DATE_WIDTH = 34;
+const DATE_GAP = 14;
 
-export function PhotoThumbs({ photos }: { photos: Photo[] }) {
-  if (photos.length === 0) return null;
+/** 한 줄에 네 장. 크기를 화면 폭으로 바로 계산해 목록 높이가 나중에 바뀌지 않게 한다 (피그마 73) */
+function PhotoThumbs({ photos }: { photos: Photo[] }) {
+  const { width } = useWindowDimensions();
+  const size = (width - SIDE * 2 - DATE_WIDTH - DATE_GAP - THUMB_GAP * (MAX_THUMBS - 1)) / MAX_THUMBS;
   const shown = photos.slice(0, MAX_THUMBS);
   const rest = photos.length - MAX_THUMBS;
   return (
     <View style={styles.thumbs}>
-      {shown.map((p, i) => {
-        const isLast = i === shown.length - 1 && rest > 0;
-        if (p.kind === 'fourcut') {
-          // 네컷은 30x66 세로 스트립 썸네일
-          return <FourCut key={p.id} sources={[p.source]} layout="grid" width={30} height={THUMB} style={{ borderRadius: 3 }} />;
-        }
-        return (
-          <View key={p.id} style={styles.thumb}>
-            <Image source={p.source} style={StyleSheet.absoluteFill} contentFit="cover" />
-            {isLast ? (
-              <View style={styles.more}>
-                <Text style={text('bold', 15, 21, colors.white)}>+{rest}</Text>
-              </View>
-            ) : null}
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-/** 작성자 아바타 + 본문 2줄 */
-export function EntryLine({ entry, couple, numberOfLines = 2 }: { entry: DiaryEntry; couple: Couple; numberOfLines?: number }) {
-  const author = couple.members.find((m) => m.id === entry.authorId)!;
-  return (
-    <View style={styles.line}>
-      <View style={{ paddingTop: 3.5 }}>
-        <Avatar memberId={author.id} initial={author.initial} size={18} />
-      </View>
-      <Text numberOfLines={numberOfLines} style={[text('batang', 15.5, 24.8), { flex: 1 }]}>
-        {entry.body}
-      </Text>
-      {entry.syncState === 'pending' ? <View accessibilityLabel="동기화 대기" style={styles.pendingDot} /> : null}
+      {shown.map((p, i) => (
+        // 네컷은 세로로 긴 썸네일
+        <View key={p.id} style={[styles.thumb, { width: p.kind === 'fourcut' ? size * 0.45 : size, height: size }, p.kind === 'fourcut' && { borderRadius: 3 }]}>
+          {p.kind === 'fourcut' ? <FourCutPhoto photo={p} all={[p]} width={size * 0.45} height={size} style={{ borderRadius: 3 }} /> : <Image source={p.source} style={StyleSheet.absoluteFill} contentFit="cover" />}
+          {i === shown.length - 1 && rest > 0 ? (
+            <View style={styles.more}>
+              <Text style={text('bold', p.kind === 'fourcut' ? 12 : 16, 23, colors.white)}>+{rest}</Text>
+            </View>
+          ) : null}
+        </View>
+      ))}
     </View>
   );
 }
 
 /**
- * 하루치 기록 행. 날짜 열 + 사진 썸네일 + 작성자별 본문.
- * showMonth: 홈 '지난 기록'처럼 "12월 수"로 표시 (기록 탭은 요일만)
+ * 하루치 기록 행 (기록 1 · 목록).
+ * 둘 다 쓴 날은 두 칸으로 나란히(상대가 왼쪽, 내가 오른쪽), 한 사람만 쓴 날은 이름 없이 두 줄만 보여 준다.
  */
-export function DayRow({
-  date,
-  entries,
-  photos,
-  couple,
-  showMonth,
-  divider,
-  onPress,
-}: {
-  date: DateKey;
-  entries: DiaryEntry[];
-  photos: Photo[];
-  couple: Couple;
-  showMonth?: boolean;
-  divider?: boolean;
-  onPress?: () => void;
-}) {
+export function DayRow({ date, entries, photos, couple, onPress }: { date: DateKey; entries: DiaryEntry[]; photos: Photo[]; couple: Couple; onPress?: () => void }) {
   const d = parse(date);
-  const withText = entries.filter((e) => e.body.trim().length > 0);
+  const columns = [...couple.members]
+    .sort((a, b) => Number(a.id === couple.meId) - Number(b.id === couple.meId))
+    .map((member) => ({
+      member,
+      // 같은 날 여러 번 썼으면 이어서 보여 준다
+      body: entries
+        .filter((e) => e.authorId === member.id && e.body.trim())
+        .map((e) => e.body)
+        .join('\n'),
+    }))
+    .filter((c) => c.body);
+
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${d.getMonth() + 1}월 ${d.getDate()}일 기록`}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, divider && styles.divider, pressed && { backgroundColor: colors.surface }]}>
-      <View style={[styles.dateCol, showMonth && { width: 38 }]}>
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface }]}>
+      <View style={styles.dateCol}>
         <Text style={text('bold', 22, 25.3, colors.ink, { textAlign: 'center' })}>{d.getDate()}</Text>
-        <Text style={text('regular', showMonth ? 11 : 12, showMonth ? 15.4 : 16.8, colors.gray, { textAlign: 'center' })}>
-          {showMonth ? `${d.getMonth() + 1}월 ${weekday(date)}` : weekday(date)}
-        </Text>
+        <Text style={text('regular', 12, 16.8, colors.gray, { textAlign: 'center' })}>{weekday(date)}</Text>
       </View>
       <View style={styles.body}>
-        <PhotoThumbs photos={photos} />
-        {withText.map((e) => (
-          <EntryLine key={e.id} entry={e} couple={couple} />
-        ))}
+        {photos.length > 0 ? <PhotoThumbs photos={photos} /> : null}
+        {columns.length === 1 ? (
+          <Text numberOfLines={2} style={text('batang', 15.5, 24.8, colors.ink, { paddingRight: 26 })}>
+            {columns[0].body}
+          </Text>
+        ) : null}
+        {columns.length > 1 ? (
+          <View style={styles.columns}>
+            {columns.map(({ member, body }) => (
+              <View key={member.id} style={styles.column}>
+                <Text numberOfLines={1} style={text('medium', 12, 16, '#6b6b66')}>
+                  {member.name}
+                </Text>
+                <Text numberOfLines={4} style={text('batang', 15.5, 24.8)}>
+                  {body}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingHorizontal: 20, paddingVertical: 14 },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  dateCol: { width: 34, alignItems: 'center', gap: 2 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: DATE_GAP, paddingHorizontal: SIDE, paddingVertical: 14 },
+  dateCol: { width: DATE_WIDTH, alignItems: 'center', gap: 2 },
   body: { flex: 1, gap: 8 },
-  thumbs: { flexDirection: 'row', gap: 4 },
-  thumb: { width: THUMB, height: THUMB, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  thumbs: { flexDirection: 'row', gap: THUMB_GAP },
+  thumb: { borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   more: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.48)', alignItems: 'center', justifyContent: 'center' },
-  line: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  pendingDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.muted, marginTop: 10 },
+  columns: { flexDirection: 'row', gap: 14, paddingTop: 4 },
+  column: { flex: 1, gap: 4 },
 });

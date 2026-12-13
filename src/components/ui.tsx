@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -90,6 +91,25 @@ export function HeaderBar({ children, style }: { children: ReactNode; style?: St
   return <View style={[styles.headerBar, style]}>{children}</View>;
 }
 
+/** 뒤로 버튼과 가운데 제목. action은 오른쪽의 작은 글자 버튼 ('수정', '저장') */
+export function ScreenHeader({ title, action }: { title: string; action?: { label: string; onPress: () => void; disabled?: boolean } }) {
+  return (
+    <View style={styles.screenHeader}>
+      <View style={styles.headerSide}>
+        <IconButton icon="chevronLeft" label="뒤로" onPress={() => router.back()} />
+      </View>
+      <Text style={text('bold', 16, 20)}>{title}</Text>
+      <View style={[styles.headerSide, { alignItems: 'flex-end' }]}>
+        {action ? (
+          <Pressable accessibilityRole="button" accessibilityState={{ disabled: action.disabled }} disabled={action.disabled} onPress={action.onPress} style={[styles.headerAction, action.disabled && { opacity: 0.4 }]}>
+            <Text style={text('regular', 12, 17, colors.gray)}>{action.label}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 export function IconButton({ icon, size = 24, label, onPress, box = 44 }: { icon: IconName; size?: number; label: string; onPress?: () => void; box?: number }) {
   return (
     <Pressable
@@ -126,5 +146,8 @@ export const styles = StyleSheet.create({
     paddingLeft: 20,
     paddingRight: 8,
   },
+  screenHeader: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 },
+  headerSide: { flex: 1, alignItems: 'flex-start' },
+  headerAction: { minWidth: 44, height: 44, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   iconButton: { alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
 });
