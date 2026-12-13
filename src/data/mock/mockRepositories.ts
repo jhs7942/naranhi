@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { PhotoRepository, Repositories, ScheduleRepository, SettingsStore, WishlistRepository } from '../repositories';
 import { TEXT_SCALES, type AlbumTheme, type DiaryEntry, type MemberId, type NewDiaryEntry, type NewScheduleEvent, type NotifySettings, type Photo, type ScheduleEvent, type WishItem } from '../types';
+import { isCaptionLocked } from '@/lib/caption';
+
 import { couple as seedCouple, MOCK_TODAY, seedEntries, seedEvents, seedNotices, seedPhotos, seedWishes } from './seed';
 
 const KEY_LOCAL_ENTRIES = 'naranhi/diary/localEntries';
@@ -206,8 +208,6 @@ function createPhotos(): PhotoRepository {
   let photos: Photo[] = seedPhotos;
   let seq = 0;
   const me = seedCouple.meId;
-  /** 상대가 글귀를 쓴 사진인지. 글귀는 쓴 사람만 고치고, 그 사진도 그 사람만 지운다 */
-  const lockedFor = (photo: Photo, memberId: MemberId) => !!photo.caption && photo.captionBy !== memberId;
   return {
     listPhotos: async () => photos,
     // 피그마 시안처럼 배너를 보여 주려고 4장을 찾은 것으로 한다
@@ -216,7 +216,7 @@ function createPhotos(): PhotoRepository {
     async setCaption(photoId, caption, memberId) {
       const target = photos.find((p) => p.id === photoId);
       if (!target) throw new Error(`photo not found: ${photoId}`);
-      if (lockedFor(target, memberId)) throw new Error('상대가 쓴 글귀는 고칠 수 없어요');
+      if (isCaptionLocked(target, memberId, seedCouple.members)) throw new Error('상대가 쓴 글귀는 고칠 수 없어요');
       photos = photos.map((p) => (p.id === photoId ? { ...p, caption, captionBy: memberId } : p));
     },
     async addPhotos(input) {
@@ -229,7 +229,7 @@ function createPhotos(): PhotoRepository {
     },
     async deletePhoto(photoId) {
       const target = photos.find((p) => p.id === photoId);
-      if (target && lockedFor(target, me)) throw new Error('상대가 글귀를 쓴 사진은 지울 수 없어요');
+      if (target && isCaptionLocked(target, me, seedCouple.members)) throw new Error('상대가 글귀를 쓴 사진은 지울 수 없어요');
       photos = photos.filter((p) => p.id !== photoId);
     },
   };

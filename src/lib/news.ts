@@ -1,6 +1,6 @@
 import type { Repositories } from '@/data/repositories';
 import type { Couple, DateKey, DiaryEntry, NewsRead, Notice, NotifySettings, ScheduleEvent } from '@/data/types';
-import { addDays, dayCount, diffDays, fmt, parse, today } from './date';
+import { addDays, dayCount, diffDays, fmt, parse } from './date';
 import { withParticle } from './korean';
 
 /** 일정 알림은 정한 날 오전 10시에 온다 */
@@ -79,7 +79,7 @@ const REMINDER_DAYS = 7;
 
 /** 상대가 한 일과 지난 일정 알림을 합쳐 최신 순으로 돌려준다 */
 /** 저장소에서 소식에 필요한 것을 읽어 소식 목록을 만든다. 홈 종 아이콘·알림함·배너가 같은 기준을 쓰도록 여기서만 읽는다 */
-export async function loadNews(repos: Repositories, now: number): Promise<{ news: NewsItem[]; read: NewsRead; notify: NotifySettings }> {
+export async function loadNews(repos: Repositories, now: number, todayKey: DateKey): Promise<{ news: NewsItem[]; read: NewsRead; notify: NotifySettings }> {
   const [couple, events, entries, notices, notify, read] = await Promise.all([
     repos.couple.getCouple(),
     repos.schedule.listEvents(),
@@ -88,11 +88,11 @@ export async function loadNews(repos: Repositories, now: number): Promise<{ news
     repos.settings.getNotify(),
     repos.settings.getNewsRead(),
   ]);
-  return { news: buildNews({ couple, events, entries, notices, notify, read, now }), read, notify };
+  return { news: buildNews({ couple, events, entries, notices, notify, read, now, today: todayKey }), read, notify };
 }
 
-export function buildNews(input: { couple: Couple; events: ScheduleEvent[]; entries: DiaryEntry[]; notices: Notice[]; notify: NotifySettings; read: NewsRead; now: number }): NewsItem[] {
-  const { couple, events, entries, notices, notify, read, now } = input;
+export function buildNews(input: { couple: Couple; events: ScheduleEvent[]; entries: DiaryEntry[]; notices: Notice[]; notify: NotifySettings; read: NewsRead; now: number; today: DateKey }): NewsItem[] {
+  const { couple, events, entries, notices, notify, read, now, today: todayKey } = input;
   const partner = couple.members.find((m) => m.id !== couple.meId);
   const who = partner ? withParticle(partner.name, '가') : '상대가';
 
@@ -103,7 +103,7 @@ export function buildNews(input: { couple: Couple; events: ScheduleEvent[]; entr
       case 'entry':
         // 아직 받지 못했거나 지운 글은 열 수 없으므로 뺀다
         if (!entry) return [];
-        return [{ ...base, title: entry.date === today() ? `${who} 오늘 얘기를 남겼어요` : `${who} ${fmt.monthDay(entry.date)} 얘기를 남겼어요`, body: entry.body || '사진을 남겼어요', url: `/story/${entry.id}` }];
+        return [{ ...base, title: entry.date === todayKey ? `${who} 오늘 얘기를 남겼어요` : `${who} ${fmt.monthDay(entry.date)} 얘기를 남겼어요`, body: entry.body || '사진을 남겼어요', url: `/story/${entry.id}` }];
       case 'heart':
         return entry ? [{ ...base, title: `${who} 하트를 눌렀어요`, body: `${fmt.monthDay(entry.date)}에 남긴 내 기록`, url: `/record/${entry.date}` }] : [];
       case 'miss':
@@ -115,11 +115,11 @@ export function buildNews(input: { couple: Couple; events: ScheduleEvent[]; entr
     }
   });
 
-  const past = remindersBetween(couple, events, notify, addDays(today(), -REMINDER_DAYS), REMINDER_DAYS).flatMap((r): Omit<NewsItem, 'unread'>[] => {
+  const past = remindersBetween(couple, events, notify, addDays(todayKey, -REMINDER_DAYS), REMINDER_DAYS).flatMap((r): Omit<NewsItem, 'unread'>[] => {
     const at = remindAt(r.on);
     if (at.getTime() > now) return [];
     // 알림이 온 날이 지나면 '내일', '오늘'이 맞지 않으므로 날짜로 바꿔 보여 준다
-    const title = diffDays(r.on, today()) === 0 ? r.title : r.title.replace(/^(오늘은|오늘|내일|\d+일 뒤) /, `${fmt.monthDay(r.on)} 알림 · `);
+    const title = diffDays(r.on, todayKey) === 0 ? r.title : r.title.replace(/^(오늘은|오늘|내일|\d+일 뒤) /, `${fmt.monthDay(r.on)} 알림 · `);
     return [{ id: r.id, kind: 'schedule', title, body: r.body, at: at.toISOString(), url: r.url }];
   });
 

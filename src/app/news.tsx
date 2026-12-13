@@ -25,7 +25,7 @@ export default function NewsScreen() {
   const { data, error, reload, refresh, setData } = useQuery(async (r) => {
     // 경과 시간('3시간 전')은 불러온 시각을 기준으로 보여 준다
     const now = Date.now();
-    const { read, news } = await loadNews(r, now);
+    const { read, news } = await loadNews(r, now, today());
     return { read, news, now };
   });
   useFocusEffect(useCallback(() => reload(), [reload]));

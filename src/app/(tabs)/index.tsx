@@ -45,7 +45,7 @@ export default function HomeScreen() {
 
   // 종 아이콘의 안 읽은 표시. 홈 화면이 늦게 뜨지 않게 따로 불러온다
   const { data: hasNews, reload: reloadNews } = useQuery(async (r) => {
-    const { news } = await loadNews(r, Date.now());
+    const { news } = await loadNews(r, Date.now(), today());
     return news.some((n) => n.unread);
   });
   useFocusEffect(useCallback(() => reloadNews(), [reloadNews]));

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import * as Crypto from 'expo-crypto';
 
+import { isCaptionLocked } from '@/lib/caption';
 import { toKey } from '@/lib/date';
 import { pendingPhotoFile, pendingPhotoUri, readPendingPhoto, removePendingPhoto } from '@/lib/photoFile';
 import { createSettingsStore } from '../mock/mockRepositories';
@@ -587,7 +588,7 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
       async deletePhoto(photoId) {
         const photo = await uploadedPhoto(photoId);
         const { couple } = await loadCouple();
-        if (photo.caption && photo.captionBy && photo.captionBy !== couple.meId) throw new Error('상대가 글귀를 쓴 사진은 지울 수 없어요');
+        if (isCaptionLocked(photo, couple.meId, couple.members)) throw new Error('상대가 글귀를 쓴 사진은 지울 수 없어요');
         // 사진 행이 있어야 파일을 지울 권한이 있으므로 파일부터 지운다
         const file = await client.storage.from('photos').remove([photo.path]);
         fail('사진 파일 지우기', file.error);

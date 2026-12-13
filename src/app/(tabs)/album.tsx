@@ -9,6 +9,7 @@ import { FourCutPhoto } from '@/components/FourCut';
 import { NOT_READY, useToast } from '@/components/Toast';
 import { Fab, HeaderBar, Icon, IconButton, TitleTabs } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
+import { isCaptionLocked } from '@/lib/caption';
 import type { AlbumTheme, Photo } from '@/data/types';
 import { fmt, monthKey, today } from '@/lib/date';
 import { withParticle } from '@/lib/korean';
@@ -52,7 +53,7 @@ export default function AlbumScreen() {
   const pickedPhotos = photos?.filter((p) => picked?.has(p.id)) ?? [];
   const partner = data?.couple.members.find((m) => m.id !== data.couple.meId);
   // 상대가 글귀를 쓴 사진은 지울 수 없다
-  const removable = pickedPhotos.filter((p) => !(p.caption && partner && p.captionBy === partner.id));
+  const removable = data ? pickedPhotos.filter((p) => !isCaptionLocked(p, data.couple.meId, data.couple.members)) : [];
   const allStarred = pickedPhotos.length > 0 && pickedPhotos.every((p) => p.favorite);
 
   const pressPhoto = (photo: Photo) => {

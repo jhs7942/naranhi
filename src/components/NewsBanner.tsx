@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useRepositories } from '@/data/DataProvider';
 import type { NotifySettings } from '@/data/types';
+import { today } from '@/lib/date';
 import { loadNews, type NewsItem } from '@/lib/news';
 import { syncReminders } from '@/lib/reminders';
 import { colors, shadows, text } from '@/theme/tokens';
@@ -38,7 +39,7 @@ export function NewsBanner() {
     const check = async () => {
       if (AppState.currentState !== 'active') return;
       syncReminders(repos).catch(() => undefined);
-      const { news, notify } = await loadNews(repos, Date.now());
+      const { news, notify } = await loadNews(repos, Date.now(), today());
       if (!alive) return;
       const before = known.current;
       known.current = new Set([...(before ?? []), ...news.map((n) => n.id)]);

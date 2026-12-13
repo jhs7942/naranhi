@@ -10,6 +10,7 @@ import { useToast } from '@/components/Toast';
 import { ScreenHeader } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { Couple, DiaryEntry, Photo } from '@/data/types';
+import { isCaptionLocked } from '@/lib/caption';
 import { fmt } from '@/lib/date';
 import { withParticle } from '@/lib/korean';
 import { colors, text } from '@/theme/tokens';
@@ -52,8 +53,7 @@ function Viewer({ couple, photos, entries, firstId }: { couple: Couple; photos: 
   const photo = photos[index];
   const uploader = couple.members.find((m) => m.id === photo.uploadedBy);
   const captionWriter = photo.caption ? couple.members.find((m) => m.id === photo.captionBy) : undefined;
-  // 글귀는 쓴 사람만 고치고, 그 사진도 그 사람만 지운다. 커플을 떠난 사람의 글귀는 막지 않는다
-  const locked = captionWriter !== undefined && captionWriter.id !== couple.meId;
+  const locked = isCaptionLocked(photo, couple.meId, couple.members);
   const partnersPhoto = uploader !== undefined && uploader.id !== couple.meId;
   // 이 사진을 올린 글의 날짜. 사진첩에서 바로 올렸으면 찍은 날의 기록
   const recordDate = (entries.find((e) => e.photoIds.includes(photo.id)) ?? entries.find((e) => e.date === photo.takenOn))?.date;
@@ -120,7 +120,7 @@ function Viewer({ couple, photos, entries, firstId }: { couple: Couple; photos: 
         {photo.caption ? (
           <View style={styles.caption}>
             <Text style={text('medium', 16, 26, colors.ink, { textAlign: 'center' })}>{photo.caption}</Text>
-            {locked ? <Text style={text('regular', 12, 18, colors.gray, { textAlign: 'center', paddingTop: 4 })}>{withParticle(captionWriter.name, '가')} 남긴 한 줄</Text> : null}
+            {locked && captionWriter ? <Text style={text('regular', 12, 18, colors.gray, { textAlign: 'center', paddingTop: 4 })}>{withParticle(captionWriter.name, '가')} 남긴 한 줄</Text> : null}
           </View>
         ) : null}
 
