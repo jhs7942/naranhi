@@ -1,0 +1,58 @@
+name: OTA Safety
+
+# main에 머지되면 eas-update 워크플로가 OTA를 자동 발행한다(runtimeVersion 정책: appVersion).
+# PR이 네이티브 레이어를 바꿨는데 app.json의 expo.version을 그대로 두면, 같은 runtimeVersion으로
+# 네이티브가 다른 기존 APK에 OTA가 전달돼 실행 중 크래시할 수 있다. 이 검사가 그런 PR을 막는다.
+#
+# 판정 (자세한 로직: .github/scripts/ota-safety.mjs)
+# - 기준선(.github/ota-baseline.json = 설치된 APK의 version·Android fingerprint)과 비교한다.
+#   - version이 기준선과 다름 → 통과(새 APK 빌드 필요 안내)
+#   - version 같고 fingerprint 같음 → 통과
+#   - version 같고 fingerprint 다름 → 실패(version을 올리라고 안내)
+# - 머지 베이스(main)와의 fingerprint diff는 "무엇이 바뀌었는지" 보여주는 용도다.
+#
+# Expo 토큰 없이 로컬에서 fingerprint를 계산하므로 Dependabot PR에서도 동작한다.
+# 잡 이름 ota-safety는 필수 체크로 등록할 수 있도록 바꾸지 않는다.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ota-safety-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ota-safety:
+    name: ota-safety
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # pull_request 이벤트는 PR을 main에 머지한 결과 커밋을 체크아웃한다(머지 후 상태로 검사).
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies (PR)
+        run: npm ci
+
+      # fingerprint는 자동 링크되는 네이티브 모듈 버전을 node_modules에서 읽으므로,
+      # 머지 베이스도 별도 작업 트리에 체크아웃해 자기 lockfile로 npm ci 한다.
+      - name: Checkout & install merge base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_DIR: ${{ runner.temp }}/ota-base
+        run: |
+          git worktree add --detach "$BASE_DIR" "$BASE_SHA"
+          cd "$BASE_DIR"
+          npm ci
+
+      - name: Compare Android fingerprint
+        run: node .github/scripts/ota-safety.mjs pr --base-dir "${{ runner.temp }}/ota-base"
