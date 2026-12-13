@@ -2,7 +2,7 @@
   "expo": {
     "name": "나란히",
     "slug": "naranhi",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "naranhi",
@@ -11,6 +11,7 @@
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.jhs7942.naranhi",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -48,6 +49,18 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c6907ce8-aae7-467d-ad8a-e66c25d20ffc"
+      }
+    },
+    "owner": "jhs7942s-team",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/c6907ce8-aae7-467d-ad8a-e66c25d20ffc"
     }
   }
 }
