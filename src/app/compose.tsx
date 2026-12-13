@@ -5,11 +5,15 @@ import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, T
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomPanel, PanelButton, PanelTextButton } from '@/components/BottomPanel';
+import { BgmToggle } from '@/components/compose/BgmToggle';
+import { ChristmasStrip } from '@/components/compose/ChristmasStrip';
+import { useComposeBgm } from '@/components/compose/useComposeBgm';
 import { MonthCalendar } from '@/components/connect/MonthCalendar';
 import { useToast } from '@/components/Toast';
 import { Icon, IconButton } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { DateKey, DiaryEntry } from '@/data/types';
+import { isChristmasSeason } from '@/lib/bgm';
 import { fmt, today } from '@/lib/date';
 import { pickPhotos, type PickedPhoto } from '@/lib/photoFile';
 import { colors, text } from '@/theme/tokens';
@@ -41,6 +45,9 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
   const [saving, setSaving] = useState(false);
   const [panel, setPanel] = useState<'date' | 'failed' | 'leave' | undefined>(undefined);
   const closePanel = () => setPanel(undefined);
+  // 배경음악. 12월 15일~25일에는 크리스마스 곡과 아래 꾸밈이 나온다
+  const bgm = useComposeBgm(today());
+  const christmas = isChristmasSeason(today());
 
   const changed = body.trim() !== (entry?.body ?? '').trim() || photos.length > 0;
   // 사진만 남겨도 된다. 사진이 붙은 글은 내용을 비울 수도 있다
@@ -122,7 +129,10 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
             </Text>
             {entry ? null : <Icon name="chevronDown" size={14} />}
           </Pressable>
-          <View style={styles.headerSide} />
+          <View style={[styles.headerSide, { alignItems: 'flex-end', paddingRight: 8 }]}>
+            {/* 설정을 읽기 전에는 버튼이 잠깐 '꺼짐'으로 보였다 바뀌지 않게 숨긴다 */}
+            {bgm.ready ? <BgmToggle on={bgm.on} onPress={bgm.toggle} /> : null}
+          </View>
         </View>
 
         <View style={styles.editor}>
@@ -158,6 +168,7 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
           </ScrollView>
         ) : null}
 
+        {christmas ? <ChristmasStrip /> : null}
         <View style={styles.toolbar}>
           {/* 이미 남긴 글은 내용만 고친다. 사진은 사진첩에서 관리한다 */}
           {entry ? null : <IconButton icon="photoAttach" label="사진 첨부" onPress={attach} />}

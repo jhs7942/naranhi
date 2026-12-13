@@ -4,6 +4,7 @@ import * as Crypto from 'expo-crypto';
 
 import { toKey } from '@/lib/date';
 import { pendingPhotoFile, pendingPhotoUri, readPendingPhoto, removePendingPhoto } from '@/lib/photoFile';
+import { emitDataChanged } from '../changes';
 import { createSettingsStore } from '../mock/mockRepositories';
 import type { Repositories } from '../repositories';
 import type { Couple, DateKey, DiaryEntry, FourCutLayout, InviteStatus, Member, MemberId, NewDiaryEntry, Photo, PhotoKind } from '../types';
@@ -367,6 +368,8 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
         await pushOutbox(couple.id);
         await pull(slotByUser);
         lastSyncAt = Date.now();
+        // 받아 온 내용으로 화면들이 다시 그리게 알린다
+        emitDataChanged();
       } finally {
         running = undefined;
       }
@@ -379,6 +382,21 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
     if (!force && Date.now() - lastSyncAt < SYNC_INTERVAL_MS) return;
     const wait = new Promise<void>((resolve) => setTimeout(resolve, SYNC_WAIT_MS));
     await Promise.race([sync().catch(() => undefined), wait]);
+  }
+
+  /** 기다리지 않고 뒤에서 동기화한다. 끝나면 emitDataChanged로 화면이 새로 그린다 */
+  function syncInBackground(force = false) {
+    if (!force && Date.now() - lastSyncAt < SYNC_INTERVAL_MS) return;
+    sync().catch(() => undefined);
+  }
+
+  /**
+   * 목록을 읽기 전에 부른다. 기기에 저장된 게 있으면 기다리지 않고 바로 보여 주고 뒤에서 동기화한다.
+   * 처음 켜서 기기에 아무것도 없을 때만 동기화를 (최대 5초) 기다린다. 빈 화면이 잠깐 보였다 바뀌지 않게
+   */
+  async function syncBeforeRead(hasLocal: boolean) {
+    if (!hasLocal && lastSyncAt === 0) await syncQuietly();
+    else syncInBackground();
   }
 
   async function localEntries(): Promise<DiaryEntry[]> {
@@ -500,11 +518,11 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
     },
     diary: {
       async listEntries() {
-        await syncQuietly();
+        await syncBeforeRead((await localEntries()).length > 0);
         return localEntries();
       },
       async listEntriesByDate(date) {
-        await syncQuietly();
+        await syncBeforeRead((await localEntries()).length > 0);
         return (await localEntries()).filter((e) => e.date === date);
       },
       async createEntry(input: NewDiaryEntry) {
@@ -523,18 +541,19 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
           { op: 'createEntry', entryId: created.id, date: created.date, body: created.body, createdAt: created.createdAt, photoIds: created.photoIds },
           [...local, created],
         );
-        await syncQuietly(true);
-        return (await localEntries()).find((e) => e.id === created.id) ?? created;
+        // 올리기는 뒤에서 한다. 글은 기기에 이미 저장됐으니 화면은 바로 돌아간다
+        syncInBackground(true);
+        return created;
       },
       async updateEntry(entryId, body) {
         const local = await readJson<DiaryEntry[]>(KEY_ENTRIES, []);
         await enqueue({ op: 'updateEntry', entryId, body }, local.map((e) => (e.id === entryId ? { ...e, body } : e)));
-        await syncQuietly(true);
+        syncInBackground(true);
       },
       async deleteEntry(entryId) {
         const local = await readJson<DiaryEntry[]>(KEY_ENTRIES, []);
         await enqueue({ op: 'deleteEntry', entryId }, local.filter((e) => e.id !== entryId));
-        await syncQuietly(true);
+        syncInBackground(true);
       },
       async toggleHeart(entryId, memberId) {
         const local = await readJson<DiaryEntry[]>(KEY_ENTRIES, []);
@@ -543,13 +562,13 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
         const on = !target.heartedBy.includes(memberId);
         const updated: DiaryEntry = { ...target, heartedBy: on ? [...target.heartedBy, memberId] : target.heartedBy.filter((m) => m !== memberId) };
         await enqueue({ op: 'setHeart', entryId, on }, local.map((e) => (e.id === entryId ? updated : e)));
-        await syncQuietly(true);
-        return (await localEntries()).find((e) => e.id === entryId) ?? updated;
+        syncInBackground(true);
+        return updated;
       },
     },
     photos: {
       async listPhotos() {
-        await syncQuietly();
+        await syncBeforeRead((await readJson<LocalPhoto[]>(KEY_PHOTOS, [])).length > 0);
         return localPhotos();
       },
       getPhoto: async (id) => (await localPhotos()).find((p) => p.id === id),
@@ -565,7 +584,7 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
           [KEY_OUTBOX, JSON.stringify([...outbox, ...added.map((photo): OutboxItem => ({ op: 'addPhoto', photo }))])],
         ]);
         // 올리는 것은 뒤에서 한다. 사진이 많아도 화면은 기다리지 않는다
-        sync().catch(() => undefined);
+        syncInBackground(true);
         return added.map((p) => p.id);
       },
       async setCaption(photoId, caption, memberId) {
