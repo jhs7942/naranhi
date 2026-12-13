@@ -29,7 +29,7 @@ jobs:
         id: review
         uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Claude GitHub App 설치 없이 워크플로 토큰으로 댓글을 단다 (github-actions[bot] 이름으로 표시됨)
           github_token: ${{ github.token }}
           prompt: |
@@ -66,7 +66,7 @@ jobs:
           OUTPUT: ${{ steps.review.outputs.structured_output }}
         run: |
           if [ -z "$OUTPUT" ]; then
-            echo "::error::Claude 리뷰 결과(structured_output)가 비어 있습니다. ANTHROPIC_API_KEY 시크릿과 위 단계 로그를 확인하세요."
+            echo "::error::Claude 리뷰 결과(structured_output)가 비어 있습니다. CLAUDE_CODE_OAUTH_TOKEN 시크릿과 위 단계 로그를 확인하세요."
             exit 1
           fi
           VERDICT=$(echo "$OUTPUT" | jq -r '.verdict')
