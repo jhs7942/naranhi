@@ -97,6 +97,25 @@ export function ago(iso: string, now = Date.now()): string {
   return minutes === 0 ? '방금' : `${minutes}분 전`;
 }
 
+/** 시각이 속한 날짜. fmt.time과 같은 한국 시간 기준 (TODO: 기기 시간대 설정 반영) */
+export function dayOf(iso: string): DateKey {
+  const d = new Date(new Date(iso).getTime() + 9 * 3_600_000);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+/** 오늘 / 어제 / 12월 1일 */
+export function dayLabel(iso: string, todayKey: DateKey): string {
+  const day = dayOf(iso);
+  if (day === todayKey) return '오늘';
+  return day === addDays(todayKey, -1) ? '어제' : fmt.monthDay(day);
+}
+
+/** 방금 / 12분 전 / 3시간 전 / 오후 9:40 (어제부터) */
+export function newsTime(iso: string, todayKey: DateKey, now: number): string {
+  const hours = Math.floor((now - new Date(iso).getTime()) / 3_600_000);
+  return hours >= 1 && hours < 24 && dayOf(iso) === todayKey ? `${hours}시간 전` : ago(iso, now);
+}
+
 /** D-2 / D-day / D+1 */
 export function dDay(from: DateKey, to: DateKey): string {
   const n = diffDays(from, to);

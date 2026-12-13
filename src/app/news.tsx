@@ -9,7 +9,7 @@ import { useToast } from '@/components/Toast';
 import { ScreenHeader } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { NewsRead } from '@/data/types';
-import { addDays, ago, fmt, toKey, today } from '@/lib/date';
+import { dayLabel, newsTime, today } from '@/lib/date';
 import { loadNews, type NewsItem } from '@/lib/news';
 import { requestNotifyPermission, syncReminders } from '@/lib/reminders';
 import { useSendMiss } from '@/lib/useSendMiss';
@@ -23,8 +23,10 @@ export default function NewsScreen() {
   const [replying, setReplying] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const { data, error, reload, refresh, setData } = useQuery(async (r) => {
-    const { read, news } = await loadNews(r, Date.now());
-    return { read, news };
+    // 경과 시간('3시간 전')은 불러온 시각을 기준으로 보여 준다
+    const now = Date.now();
+    const { read, news } = await loadNews(r, now);
+    return { read, news, now };
   });
   useFocusEffect(useCallback(() => reload(), [reload]));
 
@@ -38,7 +40,7 @@ export default function NewsScreen() {
   const news = data?.news ?? [];
   const saveRead = async (read: NewsRead, isRead: (item: NewsItem) => boolean) => {
     if (!data) return;
-    setData({ read, news: news.map((n) => (isRead(n) ? { ...n, unread: false } : n)) });
+    setData({ ...data, read, news: news.map((n) => (isRead(n) ? { ...n, unread: false } : n)) });
     try {
       await repos.settings.setNewsRead(read);
     } catch {
@@ -51,6 +53,9 @@ export default function NewsScreen() {
     if (item.url) router.push(item.url as Href);
     else setReplying(true);
   };
+
+  const todayKey = today();
+  const now = data?.now ?? 0;
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -71,10 +76,10 @@ export default function NewsScreen() {
         <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8 })}>둘의 소식</Text>
         <Text style={text('regular', 14, 23, colors.gray, { paddingTop: 8 })}>못 본 이야기를 모아뒀어요.</Text>
         {news.map((item, i) => {
-          const day = dayLabel(item.at);
+          const day = dayLabel(item.at, todayKey);
           return (
             <View key={item.id}>
-              {i === 0 || day !== dayLabel(news[i - 1].at) ? <Text style={text('regular', 11, 18, colors.gray, { paddingTop: 28 })}>{day}</Text> : null}
+              {i === 0 || day !== dayLabel(news[i - 1].at, todayKey) ? <Text style={text('regular', 11, 18, colors.gray, { paddingTop: 28 })}>{day}</Text> : null}
               <Pressable accessibilityRole="button" accessibilityLabel={`${item.unread ? '안 읽음, ' : ''}${item.title}, ${item.body}`} onPress={() => open(item)} style={[styles.row, !item.unread && { opacity: 0.55 }]}>
                 <NewsIcon kind={item.kind} />
                 <View style={{ flex: 1, gap: 5 }}>
@@ -82,7 +87,7 @@ export default function NewsScreen() {
                   <Text numberOfLines={2} style={text('regular', 12, 18, colors.gray)}>
                     {item.body}
                   </Text>
-                  <Text style={text('regular', 10, 15, colors.muted)}>{newsTime(item.at)}</Text>
+                  <Text style={text('regular', 10, 15, colors.muted)}>{newsTime(item.at, todayKey, now)}</Text>
                 </View>
               </Pressable>
             </View>
@@ -105,19 +110,6 @@ export default function NewsScreen() {
       </BottomPanel>
     </SafeAreaView>
   );
-}
-
-/** 오늘 / 어제 / 12월 1일 */
-function dayLabel(iso: string): string {
-  const day = toKey(new Date(iso));
-  if (day === today()) return '오늘';
-  return day === addDays(today(), -1) ? '어제' : fmt.monthDay(day);
-}
-
-/** 방금 / 12분 전 / 3시간 전 / 오후 9:40 (어제부터) */
-function newsTime(iso: string): string {
-  const hours = Math.floor((Date.now() - new Date(iso).getTime()) / 3_600_000);
-  return hours >= 1 && hours < 24 && toKey(new Date(iso)) === today() ? `${hours}시간 전` : ago(iso);
 }
 
 const styles = StyleSheet.create({
