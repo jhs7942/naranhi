@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import * as Crypto from 'expo-crypto';
 
-import { byDate, kindOf } from '../mock/mockRepositories';
+import { byDate, COLOR_OF_KIND, kindOfColor, MEET_COLOR } from '@/lib/schedule';
+
 import type { NoticeRepository, ScheduleRepository, WishlistRepository } from '../repositories';
 import type { Couple, MemberId, NewScheduleEvent, Notice, NoticeKind, ScheduleColor, ScheduleEvent, ScheduleKind, WishItem, WishSubGoal } from '../types';
 
@@ -41,9 +42,6 @@ interface NoticeRow {
   entry_id: string | null;
   photo_date: string | null;
 }
-
-/** 색 칸이 없던 때 만든 일정의 색 */
-const COLOR_OF_KIND: Record<ScheduleKind, ScheduleColor> = { meet: 'black', normal: 'blue', anniversary: 'red' };
 
 function fail(what: string, error: { message: string } | null): asserts error is null {
   if (error) throw new Error(`${what}: ${error.message}`);
@@ -228,9 +226,9 @@ function eventRow(input: NewScheduleEvent, full: boolean) {
   return {
     title: input.title,
     date: input.date,
-    kind: kindOf(input),
+    kind: kindOfColor(input.color),
     remind_days_before: input.remindDaysBefore ?? null,
-    ...(full || input.color !== 'black' ? { color: input.color } : null),
+    ...(full || input.color !== MEET_COLOR ? { color: input.color } : null),
     ...(full || input.memo ? { memo: input.memo ?? null } : null),
     ...(full || input.endDate ? { end_date: input.endDate ?? null } : null),
     ...(full || input.wishId ? { wish_id: input.wishId ?? null } : null),

@@ -11,6 +11,7 @@ import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { DateKey, ScheduleColor, ScheduleEvent, WishItem } from '@/data/types';
 import { addDays, diffDays, fmt, today } from '@/lib/date';
 import { REMIND_OPTIONS, remindLabel } from '@/lib/news';
+import { kindOfColor, MEET_COLOR } from '@/lib/schedule';
 import { requestNotifyPermission, syncReminders } from '@/lib/reminders';
 import { colors, text } from '@/theme/tokens';
 
@@ -40,7 +41,7 @@ function EventForm({ event, wishes, initialDate, initialWish }: { event?: Schedu
   const repos = useRepositories();
   const toast = useToast();
   const [title, setTitle] = useState(event?.title ?? initialWish?.title ?? '');
-  const [color, setColor] = useState<ScheduleColor>(event?.color ?? 'black');
+  const [color, setColor] = useState<ScheduleColor>(event?.color ?? MEET_COLOR);
   const [wishId, setWishId] = useState(event?.wishId ?? initialWish?.id);
   const [start, setStart] = useState(event?.date ?? initialDate);
   const [end, setEnd] = useState(event?.endDate ?? event?.date ?? initialDate);
@@ -110,7 +111,7 @@ function EventForm({ event, wishes, initialDate, initialWish }: { event?: Schedu
       <View style={styles.head}>
         <SheetTitle>{event ? '일정 수정' : '일정 추가'}</SheetTitle>
         <View style={{ flex: 1 }} />
-        {color === 'black' ? <Text style={text('medium', 11.5, 16, colors.gray)}>만나는 날</Text> : null}
+        {kindOfColor(color) === 'meet' ? <Text style={text('medium', 11.5, 16, colors.gray)}>만나는 날</Text> : null}
         <View accessibilityRole="radiogroup" style={styles.dots}>
           {(Object.keys(EVENT_COLORS) as ScheduleColor[]).map((c) => (
             <Pressable key={c} accessibilityRole="radio" accessibilityLabel={COLOR_NAMES[c]} accessibilityState={{ selected: c === color }} hitSlop={{ top: 12, bottom: 12, left: 5, right: 5 }} onPress={() => setColor(c)} style={[styles.dot, { backgroundColor: EVENT_COLORS[c] }]}>

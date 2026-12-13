@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { PhotoRepository, Repositories, ScheduleRepository, SettingsStore, WishlistRepository } from '../repositories';
-import { TEXT_SCALES, type AlbumTheme, type DiaryEntry, type MemberId, type NewDiaryEntry, type NewScheduleEvent, type NotifySettings, type Photo, type ScheduleEvent, type WishItem } from '../types';
+import { TEXT_SCALES, type AlbumTheme, type DiaryEntry, type MemberId, type NewDiaryEntry, type NotifySettings, type Photo, type ScheduleEvent, type WishItem } from '../types';
 import { isCaptionLocked } from '@/lib/caption';
+import { byDate, kindOfColor } from '@/lib/schedule';
 
 import { couple as seedCouple, MOCK_TODAY, seedEntries, seedEvents, seedNotices, seedPhotos, seedWishes } from './seed';
 
@@ -180,22 +181,18 @@ function createWishlist(initial: WishItem[] = seedWishes): WishlistRepository {
   };
 }
 
-/** 검정은 '만나는 날'이다 */
-export const kindOf = (input: NewScheduleEvent) => (input.color === 'black' ? ('meet' as const) : ('normal' as const));
-export const byDate = (a: ScheduleEvent, b: ScheduleEvent) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
-
 /** 일정 (메모리). 앱을 다시 켜면 seedEvents로 돌아간다 */
 function createSchedule(): ScheduleRepository {
   let events: ScheduleEvent[] = seedEvents;
   return {
     listEvents: async () => events,
     async createEvent(input) {
-      const created: ScheduleEvent = { id: `ev-local-${Date.now()}`, allDay: true, kind: kindOf(input), ...input };
+      const created: ScheduleEvent = { id: `ev-local-${Date.now()}`, allDay: true, kind: kindOfColor(input.color), ...input };
       events = [...events, created].sort(byDate);
       return created;
     },
     async updateEvent(eventId, input) {
-      events = events.map((e) => (e.id === eventId ? { id: e.id, allDay: e.allDay, kind: kindOf(input), ...input } : e)).sort(byDate);
+      events = events.map((e) => (e.id === eventId ? { id: e.id, allDay: e.allDay, kind: kindOfColor(input.color), ...input } : e)).sort(byDate);
     },
     async deleteEvent(eventId) {
       events = events.filter((e) => e.id !== eventId);
