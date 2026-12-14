@@ -38,10 +38,12 @@ function PhotoThumbs({ photos }: { photos: Photo[] }) {
 
 /**
  * 하루치 기록 행 (기록 1 · 목록).
- * 둘 다 쓴 날은 두 칸으로 나란히(상대가 왼쪽, 내가 오른쪽), 한 사람만 쓴 날은 이름 없이 두 줄만 보여 준다.
+ * 둘 다 쓴 날은 두 칸으로 나란히(상대가 왼쪽, 내가 오른쪽), 한 사람만 쓴 날은 이름 아래 본문 두 줄을 보여 준다.
  */
 export function DayRow({ date, entries, photos, couple, onPress }: { date: DateKey; entries: DiaryEntry[]; photos: Photo[]; couple: Couple; onPress?: () => void }) {
   const d = parse(date);
+  // 한 사람이 사진만 남긴 날에도 작성자 이름을 보여 준다.
+  const onlyAuthorId = entries.every((entry) => entry.authorId === entries[0]?.authorId) ? entries[0]?.authorId : undefined;
   const columns = [...couple.members]
     .sort((a, b) => Number(a.id === couple.meId) - Number(b.id === couple.meId))
     .map((member) => ({
@@ -52,12 +54,13 @@ export function DayRow({ date, entries, photos, couple, onPress }: { date: DateK
         .map((e) => e.body)
         .join('\n'),
     }))
-    .filter((c) => c.body);
+    .filter((c) => c.body || c.member.id === onlyAuthorId);
+  const single = columns.length === 1;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${d.getMonth() + 1}월 ${d.getDate()}일 기록`}
+      accessibilityLabel={`${d.getMonth() + 1}월 ${d.getDate()}일 기록${single ? ', ' + columns[0].member.name : ''}`}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface }]}>
       <View style={styles.dateCol}>
@@ -66,21 +69,18 @@ export function DayRow({ date, entries, photos, couple, onPress }: { date: DateK
       </View>
       <View style={styles.body}>
         {photos.length > 0 ? <PhotoThumbs photos={photos} /> : null}
-        {columns.length === 1 ? (
-          <Text numberOfLines={2} style={text('batang', 15.5, 24.8, colors.ink, { paddingRight: 26 })}>
-            {columns[0].body}
-          </Text>
-        ) : null}
-        {columns.length > 1 ? (
-          <View style={styles.columns}>
+        {columns.length > 0 ? (
+          <View style={[styles.columns, single && { paddingTop: 0 }]}>
             {columns.map(({ member, body }) => (
               <View key={member.id} style={styles.column}>
                 <Text numberOfLines={1} style={text('medium', 12, 16, '#6b6b66')}>
                   {member.name}
                 </Text>
-                <Text numberOfLines={4} style={text('batang', 15.5, 24.8)}>
-                  {body}
-                </Text>
+                {body ? (
+                  <Text numberOfLines={single ? 2 : 4} style={[text('batang', 15.5, 24.8), single && { paddingRight: 26 }]}>
+                    {body}
+                  </Text>
+                ) : null}
               </View>
             ))}
           </View>

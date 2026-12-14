@@ -6,7 +6,7 @@ import { toKey } from '@/lib/date';
 import { pendingPhotoFile, pendingPhotoUri, readPendingPhoto, removePendingPhoto } from '@/lib/photoFile';
 import { emitDataChanged } from '../changes';
 import { createSettingsStore } from '../mock/mockRepositories';
-import type { Repositories } from '../repositories';
+import { applyEntryEdit, type Repositories } from '../repositories';
 import type { Couple, DateKey, DiaryEntry, FourCutLayout, InviteStatus, Member, MemberId, NewDiaryEntry, Photo, PhotoKind } from '../types';
 import { createSupabaseShared } from './supabaseShared';
 
@@ -33,7 +33,7 @@ type LocalPhoto = Omit<Photo, 'source'> & {
 type OutboxItem =
   | { op: 'createEntry'; entryId: string; date: DateKey; body: string; createdAt: string; photoIds?: string[] }
   | { op: 'addPhoto'; entryId?: undefined; photo: LocalPhoto }
-  | { op: 'updateEntry'; entryId: string; body: string }
+  | { op: 'updateEntry'; entryId: string; body?: string; removedPhotoIds?: string[] }
   | { op: 'deleteEntry'; entryId: string }
   | { op: 'setHeart'; entryId: string; on: boolean };
 
@@ -208,9 +208,21 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
     const outbox = await readJson<OutboxItem[]>(KEY_OUTBOX, []);
     let sent = 0;
     try {
-      for (const item of outbox) {
+      while (sent < outbox.length) {
+        const item = outbox[sent];
         if (item.op === 'addPhoto') {
-          await pushPhoto(coupleId, item.photo);
+          // 일기 연결보다 사진이 먼저 올라가야 한다. 연속한 사진만 세 장까지 병렬로 올린다.
+          const batch: LocalPhoto[] = [];
+          for (const pending of outbox.slice(sent, sent + 3)) {
+            if (pending.op !== 'addPhoto') break;
+            batch.push(pending.photo);
+          }
+          const results = await Promise.allSettled(batch.map((p) => pushPhoto(coupleId, p)));
+          for (const result of results) {
+            if (result.status === 'rejected') throw result.reason;
+            sent++;
+          }
+          continue;
         } else if (item.op === 'createEntry') {
           // 같은 글을 다시 올려도 (author_id, client_id) 유일 제약으로 한 행만 남는다
           const { error } = await client.from('diary_entries').upsert(
@@ -218,16 +230,28 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
             { onConflict: 'author_id,client_id', ignoreDuplicates: true },
           );
           fail('일기 올리기', error);
-          for (const [position, photoId] of (item.photoIds ?? []).entries()) {
-            const link = await client
-              .from('diary_entry_photos')
-              .upsert({ entry_id: item.entryId, photo_id: photoId, couple_id: coupleId, position }, { onConflict: 'entry_id,photo_id', ignoreDuplicates: true });
-            // 그사이 사진을 지웠으면 이을 곳이 없다. 글은 그대로 올린다
-            if (link.error?.code !== '23503') fail('사진 잇기', link.error);
+          if (item.photoIds?.length) {
+            const links = item.photoIds.map((photo_id, position) => ({ entry_id: item.entryId, photo_id, couple_id: coupleId, position }));
+            const options = { onConflict: 'entry_id,photo_id', ignoreDuplicates: true };
+            const result = await client.from('diary_entry_photos').upsert(links, options);
+            if (result.error?.code === '23503') {
+              // 그사이 지워진 사진만 건너뛴다.
+              for (const link of links) {
+                const single = await client.from('diary_entry_photos').upsert(link, options);
+                if (single.error?.code !== '23503') fail('사진 잇기', single.error);
+              }
+            } else fail('사진 잇기', result.error);
           }
         } else if (item.op === 'updateEntry') {
-          const { error } = await client.from('diary_entries').update({ body: item.body }).eq('id', item.entryId).eq('author_id', userId);
-          fail('일기 고치기', error);
+          if (item.body !== undefined) {
+            const { error } = await client.from('diary_entries').update({ body: item.body }).eq('id', item.entryId).eq('author_id', userId);
+            fail('일기 고치기', error);
+          }
+          if (item.removedPhotoIds?.length) {
+            const { error } = await client.from('diary_entry_photos').delete()
+              .eq('entry_id', item.entryId).eq('couple_id', coupleId).in('photo_id', item.removedPhotoIds);
+            fail('일기에서 사진 빼기', error);
+          }
         } else if (item.op === 'deleteEntry') {
           const { error } = await client.from('diary_entries').delete().eq('id', item.entryId).eq('author_id', userId);
           fail('일기 지우기', error);
@@ -282,8 +306,10 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
     const me = slotByUser[userId];
     const deletedIds = new Set(outbox.filter((i) => i.op === 'deleteEntry').map((i) => i.entryId));
     const merged = [...remote, ...unsent].filter((e) => !deletedIds.has(e.id)).map((original) => {
-      const edit = outbox.findLast((i) => i.op === 'updateEntry' && i.entryId === original.id);
-      const entry = edit?.op === 'updateEntry' ? { ...original, body: edit.body } : original;
+      let entry = original;
+      for (const edit of outbox) {
+        if (edit.op === 'updateEntry' && edit.entryId === entry.id) entry = applyEntryEdit(entry, edit.body, edit.removedPhotoIds);
+      }
       const change = outbox.findLast((i) => i.op === 'setHeart' && i.entryId === entry.id);
       if (!change || change.op !== 'setHeart') return entry;
       const others = entry.heartedBy.filter((m) => m !== me);
@@ -545,9 +571,12 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
         syncInBackground(true);
         return created;
       },
-      async updateEntry(entryId, body) {
+      async updateEntry(entryId, body, removedPhotoIds) {
         const local = await readJson<DiaryEntry[]>(KEY_ENTRIES, []);
-        await enqueue({ op: 'updateEntry', entryId, body }, local.map((e) => (e.id === entryId ? { ...e, body } : e)));
+        await enqueue(
+          { op: 'updateEntry', entryId, body, removedPhotoIds },
+          local.map((e) => (e.id === entryId ? applyEntryEdit(e, body, removedPhotoIds) : e)),
+        );
         syncInBackground(true);
       },
       async deleteEntry(entryId) {
@@ -573,7 +602,8 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
       },
       getPhoto: async (id) => (await localPhotos()).find((p) => p.id === id),
       async addPhotos(input) {
-        const { couple } = await loadCouple();
+        // 일기 작성 화면에서 이미 받은 내 자리를 사용한다. 업로드는 동기화 때 다시 확인한다.
+        const { couple } = (await readJson<CoupleCache | null>(KEY_COUPLE, null)) ?? await loadCouple();
         const added = input.map(({ uri, ...rest }): LocalPhoto => {
           const id = Crypto.randomUUID();
           return { ...rest, id, path: `${userId}/${id}.jpg`, file: pendingPhotoFile(uri), uploadedBy: couple.meId, createdAt: new Date().toISOString() };

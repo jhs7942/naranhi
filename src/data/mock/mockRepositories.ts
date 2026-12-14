@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { PhotoRepository, Repositories, ScheduleRepository, SettingsStore, WishlistRepository } from '../repositories';
+import { applyEntryEdit, type PhotoRepository, type Repositories, type ScheduleRepository, type SettingsStore, type WishlistRepository } from '../repositories';
 import { TEXT_SCALES, type AlbumTheme, type DiaryEntry, type MemberId, type NewDiaryEntry, type NewScheduleEvent, type NotifySettings, type Photo, type ScheduleEvent, type WishItem } from '../types';
 import { couple as seedCouple, MOCK_TODAY, seedEntries, seedEvents, seedNotices, seedPhotos, seedWishes } from './seed';
 
@@ -45,12 +45,11 @@ function byNewest(a: DiaryEntry, b: DiaryEntry) {
 function createLocalFirstDiary() {
   let heartOverrides: Record<string, MemberId[]> = {};
   /** 예시 글을 고친 내용. null은 지운 글. 앱을 다시 켜면 예시 글은 처음으로 돌아간다 */
-  const edits = new Map<string, string | null>();
+  const edits = new Map<string, DiaryEntry | null>();
 
   async function all(): Promise<DiaryEntry[]> {
     const local = await readJson<DiaryEntry[]>(KEY_LOCAL_ENTRIES, []);
-    return [...seedEntries.filter((e) => edits.get(e.id) !== null), ...local]
-      .map((e) => ({ ...e, body: edits.get(e.id) ?? e.body }))
+    return [...seedEntries.filter((e) => edits.get(e.id) !== null).map((e) => edits.get(e.id) ?? e), ...local]
       .map((e) => (heartOverrides[e.id] ? { ...e, heartedBy: heartOverrides[e.id] } : e))
       .sort(byNewest);
   }
@@ -89,11 +88,14 @@ function createLocalFirstDiary() {
       ]);
       return created;
     },
-    async updateEntry(entryId: string, body: string) {
+    async updateEntry(entryId: string, body: string | undefined, removedPhotoIds?: string[]) {
       const local = await readJson<DiaryEntry[]>(KEY_LOCAL_ENTRIES, []);
       if (local.some((e) => e.id === entryId)) {
-        await AsyncStorage.setItem(KEY_LOCAL_ENTRIES, JSON.stringify(local.map((e) => (e.id === entryId ? { ...e, body } : e))));
-      } else edits.set(entryId, body);
+        await AsyncStorage.setItem(KEY_LOCAL_ENTRIES, JSON.stringify(local.map((e) => (e.id === entryId ? applyEntryEdit(e, body, removedPhotoIds) : e))));
+      } else {
+        const entry = edits.get(entryId) ?? seedEntries.find((e) => e.id === entryId);
+        if (entry) edits.set(entryId, applyEntryEdit(entry, body, removedPhotoIds));
+      }
     },
     async deleteEntry(entryId: string) {
       const local = await readJson<DiaryEntry[]>(KEY_LOCAL_ENTRIES, []);

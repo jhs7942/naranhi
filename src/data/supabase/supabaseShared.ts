@@ -19,6 +19,7 @@ interface EventRow {
   kind: ScheduleKind;
   all_day: boolean;
   remind_days_before: number | null;
+  reminder_at?: string | null;
   color?: ScheduleColor | null;
   memo?: string | null;
   end_date?: string | null;
@@ -87,10 +88,20 @@ export function createSupabaseShared(client: SupabaseClient, userId: string, loa
     };
   }
 
+  // reminder_at 열을 아직 추가하지 않은 서버에서도 이 기기의 알림 시각은 보존한다.
+  const reminderKey = `naranhi/u/${userId}/event-reminders`;
+  const localReminders = async (): Promise<Record<string, string>> => JSON.parse((await AsyncStorage.getItem(reminderKey)) ?? '{}');
+  async function setLocalReminder(id: string, at?: string) {
+    const times = await localReminders();
+    if (at) times[id] = at;
+    else delete times[id];
+    await AsyncStorage.setItem(reminderKey, JSON.stringify(times));
+  }
   const events = cached<ScheduleEvent>('events', async () => {
     const { data, error } = await client.from('schedule_events').select('*').order('date').order('created_at');
     fail('일정 받기', error);
-    return ((data ?? []) as EventRow[]).map(toEvent).sort(byDate);
+    const local = await localReminders();
+    return ((data ?? []) as EventRow[]).map((row) => toEvent(row, local[row.id])).sort(byDate);
   });
   const wishes = cached<WishItem>('wishes', async () => {
     const [{ slotByUser }, { data, error }] = await Promise.all([loadCouple(), client.from('wish_items').select('*').order('created_at', { ascending: false })]);
@@ -118,25 +129,37 @@ export function createSupabaseShared(client: SupabaseClient, userId: string, loa
     listEvents: events.list,
     async createEvent(input) {
       const { couple } = await loadCouple();
-      const { data, error } = await client
+      const insert = (includeTime: boolean) => client
         .from('schedule_events')
-        .insert({ ...eventRow(input, false), couple_id: couple.id, created_by: userId })
+        .insert({ ...eventRow(input, false), ...(includeTime ? { reminder_at: input.reminderAt } : {}), couple_id: couple.id, created_by: userId })
         .select('*')
         .single();
-      fail('일정 저장', error);
+      let result = await insert(!!input.reminderAt);
+      const legacy = input.reminderAt && result.error?.code === 'PGRST204' && result.error.message.includes('reminder_at');
+      if (legacy) result = await insert(false);
+      fail('일정 저장', result.error);
+      const row = result.data as EventRow;
+      if (legacy) await setLocalReminder(row.id, input.reminderAt);
       events.expire();
-      return toEvent(data as EventRow);
+      return toEvent(row, input.reminderAt);
     },
     async updateEvent(eventId, input) {
       const current = await client.from('schedule_events').select('*').eq('id', eventId).single();
       fail('일정 읽기', current.error);
-      const { error } = await client.from('schedule_events').update(eventRow(input, 'color' in (current.data as object))).eq('id', eventId);
+      const row = current.data as EventRow;
+      const hasTime = 'reminder_at' in row;
+      const { error } = await client.from('schedule_events').update({
+        ...eventRow(input, 'color' in row),
+        ...(hasTime ? { reminder_at: input.reminderAt ?? null } : {}),
+      }).eq('id', eventId);
       fail('일정 저장', error);
+      await setLocalReminder(eventId, hasTime ? undefined : input.reminderAt);
       events.expire();
     },
     async deleteEvent(eventId) {
       const { error } = await client.from('schedule_events').delete().eq('id', eventId);
       fail('일정 지우기', error);
+      await setLocalReminder(eventId);
       events.expire();
     },
   };
@@ -203,12 +226,12 @@ export function createSupabaseShared(client: SupabaseClient, userId: string, loa
     notices: noticeRepository,
     /** 커플이 바뀌면 저장해 둔 목록을 지운다 */
     clear: async () => {
-      await Promise.all([events.clear(), wishes.clear(), notices.clear()]);
+      await Promise.all([events.clear(), wishes.clear(), notices.clear(), AsyncStorage.removeItem(reminderKey)]);
     },
   };
 }
 
-function toEvent(row: EventRow): ScheduleEvent {
+function toEvent(row: EventRow, localTime?: string): ScheduleEvent {
   return {
     id: row.id,
     date: row.date,
@@ -217,6 +240,7 @@ function toEvent(row: EventRow): ScheduleEvent {
     kind: row.kind,
     color: row.color ?? COLOR_OF_KIND[row.kind],
     allDay: row.all_day,
+    reminderAt: row.reminder_at ?? localTime,
     remindDaysBefore: row.remind_days_before ?? undefined,
     memo: row.memo ?? undefined,
     wishId: row.wish_id ?? undefined,

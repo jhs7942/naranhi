@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -15,6 +16,8 @@ import { useSendMiss } from '@/lib/useSendMiss';
 import { colors, shadows, text } from '@/theme/tokens';
 
 type Demo = 'empty' | 'portrait' | 'landscape' | undefined;
+type MemoryStyle = 'polaroid' | 'film';
+const HOME_STYLE_KEY = 'naranhi.home.memoryStyle';
 
 /** '보고 싶어' 말풍선이 D-day 아래 12만큼 겹쳐 나온다 */
 const POPOVER_OVERLAP = 12;
@@ -24,6 +27,8 @@ const HEART_TOP = 24.5;
 /** 폴라로이드 흰 테두리: 위와 양옆, 글귀가 들어가는 아래 */
 const FRAME = 14;
 const FRAME_BOTTOM = 72;
+const FILM_TOP = 42;
+const FILM_BOTTOM = 58;
 
 export default function HomeScreen() {
   // ?demo=empty|portrait|landscape : 피그마 화면별(홈 1 / 세로 사진 / 가로 사진) 확인용
@@ -191,11 +196,34 @@ function ShufflePill({ onPress, disabled }: { onPress?: () => void; disabled?: b
   );
 }
 
+function FilmPerforations({ width }: { width: number }) {
+  return (
+    <View style={styles.perforations}>
+      {Array.from({ length: Math.floor(width / 20) }, (_, i) => <View key={i} style={styles.perforation} />)}
+    </View>
+  );
+}
+
 function MemorySection({ photo, couple, onShuffle }: { photo: Photo; couple: Couple; onShuffle: () => void }) {
+  // 사진첩의 테마와 별개로 홈에서 마지막으로 본 형식을 기억한다.
+  const [format, setFormat] = useState<MemoryStyle>();
+  useEffect(() => {
+    AsyncStorage.getItem(HOME_STYLE_KEY)
+      .then((saved) => setFormat((current) => current ?? (saved === 'film' ? 'film' : 'polaroid')))
+      .catch(() => setFormat((current) => current ?? 'polaroid'));
+  }, []);
+  const selectFormat = (next: MemoryStyle) => {
+    setFormat(next);
+    AsyncStorage.setItem(HOME_STYLE_KEY, next).catch(() => undefined);
+  };
+  const film = format === 'film';
+  const inset = film ? 10 : FRAME;
+  const top = film ? FILM_TOP : FRAME;
+  const bottom = film ? FILM_BOTTOM : FRAME_BOTTOM;
   // '다른 추억' 아래부터 하단 탭 위까지 남은 공간
   const [area, setArea] = useState({ width: 0, height: 0 });
   // 원본 비율을 지키면서 남은 공간에 들어가는 가장 큰 크기로 맞춘다
-  const scale = Math.max(0, Math.min((area.width - FRAME * 2) / photo.width, (area.height - FRAME - FRAME_BOTTOM) / photo.height));
+  const scale = Math.max(0, Math.min((area.width - inset * 2) / photo.width, (area.height - top - bottom) / photo.height));
   const photoW = Math.floor(photo.width * scale);
   const photoH = Math.floor(photo.height * scale);
   const dayNo = dayCount(couple.startDate, photo.takenOn);
@@ -204,41 +232,66 @@ function MemorySection({ photo, couple, onShuffle }: { photo: Photo; couple: Cou
   return (
     <View style={[styles.memorySection, { flexGrow: 1 }]}>
       <View style={styles.memoryHead}>
-        <View />
+        <View style={styles.formats} accessibilityRole="radiogroup" accessibilityLabel="추억 사진 형식">
+          <Pressable accessibilityRole="radio" accessibilityState={{ checked: !film }} onPress={() => selectFormat('polaroid')} hitSlop={6}>
+            <Text style={text(film ? 'regular' : 'bold', 13, 20, film ? colors.gray : colors.ink)}>폴라로이드</Text>
+          </Pressable>
+          <View style={styles.formatDivider} />
+          <Pressable accessibilityRole="radio" accessibilityState={{ checked: film }} onPress={() => selectFormat('film')} hitSlop={6}>
+            <Text style={text(film ? 'bold' : 'regular', 13, 20, film ? colors.ink : colors.gray)}>필름</Text>
+          </Pressable>
+        </View>
         <ShufflePill onPress={onShuffle} />
       </View>
       <View style={styles.memoryArea} onLayout={(e) => setArea({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
         {/* 카드를 띄워 두어야 카드 크기가 위에서 잰 공간을 바꾸지 않는다 */}
         <View style={[StyleSheet.absoluteFill, styles.memoryCenter]}>
-          {photoW > 0 ? (
-            <View style={[styles.polaroid, shadows.card, { width: photoW + FRAME * 2, height: photoH + FRAME + FRAME_BOTTOM }]}>
+          {photoW > 0 && format ? (
+            <View style={[film ? styles.film : styles.polaroid, { width: photoW + inset * 2, paddingHorizontal: inset }]}>
+              {film ? (
+                <View style={styles.filmTop}>
+                  <FilmPerforations width={photoW} />
+                  <View style={styles.filmLabel}>
+                    <Text numberOfLines={1} style={text('monoMedium', 10, 15, colors.film.label, { letterSpacing: 1.3, flexShrink: 1 })}>
+                      {photoW < 160 ? '400' : 'NARANHI 400'}
+                    </Text>
+                    <Text style={text('monoSemiBold', 12, 16, colors.film.stamp)}>{fmt.filmLabel(photo.takenOn)}</Text>
+                  </View>
+                </View>
+              ) : null}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${dateLabel} 기록 보기`}
+                accessibilityLabel={`${dayNo === undefined ? '' : dayNo + '일째, '}${dateLabel} 기록 보기`}
                 onPress={() => router.push({ pathname: '/record/[date]', params: { date: photo.takenOn } })}
-                style={[styles.polaroidPhoto, { width: photoW, height: photoH }]}>
+                style={[styles.memoryPhoto, { width: photoW, height: photoH }]}>
                 <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" />
-                <View style={styles.handLabel}>
-                  {dayNo === undefined ? null : <Text style={[text('pen', 26, 28, colors.white), styles.handShadow]}>{dayNo}일째</Text>}
-                  <Text style={[text('pen', 18, 20, colors.white), styles.handShadow]}>{dateLabel}</Text>
-                </View>
+                {film ? null : (
+                  <View pointerEvents="none" style={styles.handLabel}>
+                    <Image source={require('@/assets/icons/memory-date-shade.svg')} style={styles.dateShade} contentFit="fill" />
+                    {dayNo === undefined ? null : <Text style={[text('pen', 27, 29, colors.white), styles.handShadow]}>{dayNo}일째</Text>}
+                    <Text style={[text('pen', 21, 23, colors.white), styles.handShadow]}>{dateLabel}</Text>
+                  </View>
+                )}
               </Pressable>
-              {photo.caption ? (
-                // 이미 쓴 글귀는 홈에서 고칠 수 없는 글자로만 보여 준다. 고치기는 사진첩에서 한다
-                <Text numberOfLines={1} style={[text('pen', 19, 24, colors.ink, { textAlign: 'center' }), styles.caption, { top: FRAME + photoH + 24 }]}>
-                  {photo.caption}
-                </Text>
-              ) : (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="사진에 글쓰기"
-                  hitSlop={12}
-                  onPress={() => router.push({ pathname: '/photo-caption', params: { photoId: photo.id } })}
-                  style={[styles.writeRow, { top: FRAME + photoH + 24 }]}>
-                  <Icon name="pencil" size={14} />
-                  <Text style={text('pen', 19, 24, colors.muted)}>글쓰기</Text>
-                </Pressable>
-              )}
+              <View style={film ? styles.filmBottom : styles.polaroidBottom}>
+                {photo.caption ? (
+                  <Text numberOfLines={1} style={text('pen', 19, 24, film ? colors.white : colors.ink, { flex: 1, textAlign: film ? 'left' : 'center' })}>
+                    {photo.caption}
+                  </Text>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="사진에 글쓰기"
+                    hitSlop={12}
+                    onPress={() => router.push({ pathname: '/photo-caption', params: { photoId: photo.id } })}
+                    style={[styles.writeRow, !film && { marginLeft: 8 }]}>
+                    <Icon name="pencil" size={14} tint={film ? colors.film.sprocket : undefined} />
+                    <Text style={text('pen', 19, 24, film ? colors.film.sprocket : colors.muted)}>글쓰기</Text>
+                  </Pressable>
+                )}
+                {film && dayNo !== undefined ? <Text style={text('medium', 13, 19, colors.film.label)}>{dayNo}일째</Text> : null}
+              </View>
+              {film ? <FilmPerforations width={photoW} /> : null}
             </View>
           ) : null}
         </View>
@@ -306,13 +359,21 @@ const styles = StyleSheet.create({
   memoryArea: { flexGrow: 1, minHeight: 260 },
   memoryCenter: { alignItems: 'center', justifyContent: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-  polaroid: { backgroundColor: colors.white, borderRadius: 4 },
-  polaroidPhoto: { position: 'absolute', left: FRAME, top: FRAME, borderRadius: 1, overflow: 'hidden' },
+  formats: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  formatDivider: { width: 1, height: 11, backgroundColor: colors.dashed },
+  polaroid: { backgroundColor: colors.white, borderRadius: 4, paddingTop: FRAME, ...shadows.card },
+  memoryPhoto: { borderRadius: 1, overflow: 'hidden' },
   handLabel: { position: 'absolute', left: 14, top: 12 },
-  /** 밝은 사진 위에서도 흰 손글씨가 읽히게 */
-  handShadow: { textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
-  writeRow: { position: 'absolute', left: 22, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  caption: { position: 'absolute', left: FRAME, right: FRAME },
+  dateShade: { position: 'absolute', left: -14, right: -120, top: -12, bottom: -82 },
+  handShadow: { textShadowColor: 'rgba(0,0,0,0.65)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  polaroidBottom: { height: FRAME_BOTTOM, flexDirection: 'row', alignItems: 'center' },
+  writeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  film: { backgroundColor: colors.film.strip, borderRadius: 3, ...shadows.film },
+  filmTop: { height: FILM_TOP },
+  filmLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, flex: 1, paddingBottom: 4 },
+  filmBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, height: FILM_BOTTOM - 20 },
+  perforations: { height: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  perforation: { width: 10, height: 7, borderRadius: 1.5, backgroundColor: colors.film.sprocket },
   emptyCard: {
     height: 236,
     alignItems: 'center',

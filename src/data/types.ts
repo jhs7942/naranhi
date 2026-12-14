@@ -105,7 +105,9 @@ export interface ScheduleEvent {
   kind: ScheduleKind;
   color: ScheduleColor;
   allDay: boolean;
-  /** 며칠 전 오전 10시에 알릴지. 0은 당일, 없으면 알리지 않는다 */
+  /** 직접 정한 일회성 알림 시각 (ISO) */
+  reminderAt?: string;
+  /** 이전 버전에서 정한 오전 10시 알림 */
   remindDaysBefore?: number;
   /** 시간·장소 등 남겨둘 말 */
   memo?: string;
@@ -120,6 +122,7 @@ export interface NewScheduleEvent {
   date: DateKey;
   endDate?: DateKey;
   color: ScheduleColor;
+  reminderAt?: string;
   remindDaysBefore?: number;
   memo?: string;
   wishId?: string;

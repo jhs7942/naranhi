@@ -51,14 +51,23 @@ export interface CoupleRepository {
   cancelAccountDeletion(): Promise<void>;
 }
 
+/** 아직 전송하지 못한 수정도 같은 순서로 적용한다. 사진을 뺄 때는 다른 기기에서 바꾼 본문을 덮지 않는다. */
+export function applyEntryEdit(entry: DiaryEntry, body?: string, removedPhotoIds?: string[]): DiaryEntry {
+  return {
+    ...entry,
+    body: body ?? entry.body,
+    photoIds: removedPhotoIds?.length ? entry.photoIds.filter((id) => !removedPhotoIds.includes(id)) : entry.photoIds,
+  };
+}
+
 export interface DiaryRepository {
   /** 최신 날짜 순 */
   listEntries(): Promise<DiaryEntry[]>;
   listEntriesByDate(date: DateKey): Promise<DiaryEntry[]>;
   /** 로컬에 먼저 저장하고 동기화 대기열(outbox)에 넣는다. 네트워크 없이도 성공해야 한다. */
   createEntry(input: NewDiaryEntry): Promise<DiaryEntry>;
-  /** 내가 쓴 글의 내용을 고친다 */
-  updateEntry(entryId: string, body: string): Promise<void>;
+  /** 내가 쓴 글을 고친다. 사진은 일기와의 연결만 끊고 사진첩에는 남긴다. */
+  updateEntry(entryId: string, body: string | undefined, removedPhotoIds?: string[]): Promise<void>;
   /** 내가 쓴 글을 지운다. 붙어 있던 사진은 사진첩에 남는다 */
   deleteEntry(entryId: string): Promise<void>;
   toggleHeart(entryId: string, memberId: MemberId): Promise<DiaryEntry>;

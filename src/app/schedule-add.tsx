@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
+import { TimeWheel } from '@/components/connect/DateWheel';
 import { MonthCalendar } from '@/components/connect/MonthCalendar';
 import { EVENT_COLORS } from '@/components/ScheduleRow';
 import { FieldLabel, SheetButtons, SheetInput, SheetScreen, SheetTitle } from '@/components/Sheet';
@@ -9,8 +10,8 @@ import { useToast } from '@/components/Toast';
 import { Icon } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { DateKey, ScheduleColor, ScheduleEvent, WishItem } from '@/data/types';
-import { addDays, diffDays, fmt, today } from '@/lib/date';
-import { REMIND_OPTIONS, remindLabel } from '@/lib/news';
+import { addDays, diffDays, fmt, parse, today, toKey } from '@/lib/date';
+import { eventReminder, remindAt } from '@/lib/news';
 import { requestNotifyPermission, syncReminders } from '@/lib/reminders';
 import { colors, text } from '@/theme/tokens';
 
@@ -19,7 +20,7 @@ const MAX_MEMO = 500;
 const COLOR_NAMES: Record<ScheduleColor, string> = { black: '검정, 만나는 날', blue: '파랑', red: '빨강', green: '초록' };
 
 /** 지금 펼친 고르기 목록. 한 번에 하나만 연다 */
-type Open = 'wish' | 'start' | 'end' | 'remind' | undefined;
+type Open = 'wish' | 'start' | 'end' | 'reminderDate' | 'reminderTime' | undefined;
 
 /** 일정 4~10 · 일정 추가. id를 주면 그 일정을 고치고, wishId를 주면 그 위시를 고른 채로 연다 */
 export default function ScheduleAddScreen() {
@@ -44,8 +45,9 @@ function EventForm({ event, wishes, initialDate, initialWish }: { event?: Schedu
   const [wishId, setWishId] = useState(event?.wishId ?? initialWish?.id);
   const [start, setStart] = useState(event?.date ?? initialDate);
   const [end, setEnd] = useState(event?.endDate ?? event?.date ?? initialDate);
-  // 기본은 '미리 알림 없음'
-  const [remind, setRemind] = useState(event?.remindDaysBefore);
+  // undefined는 기존 알림 유지, null은 알림 해제다. 예전 상대 날짜 알림은 시작일을 따라간다.
+  const [custom, setCustom] = useState<Date | null>();
+  const reminder = custom === undefined && event ? eventReminder({ ...event, date: start }) : custom;
   const [memo, setMemo] = useState(event?.memo ?? '');
   const [open, setOpen] = useState<Open>(undefined);
   const [saving, setSaving] = useState(false);
@@ -56,6 +58,14 @@ function EventForm({ event, wishes, initialDate, initialWish }: { event?: Schedu
   const nights = diffDays(start, end);
   const canSave = title.trim().length > 0 && !saving;
   const toggle = (next: Open) => setOpen((current) => (current === next ? undefined : next));
+  const toggleReminder = (enabled: boolean) => {
+    const next = remindAt(start);
+    if (next.getTime() <= Date.now()) {
+      next.setTime(Math.ceil((Date.now() + 10 * 60_000) / 300_000) * 300_000);
+    }
+    setCustom(enabled ? next : null);
+    setOpen(enabled ? 'reminderTime' : undefined);
+  };
 
   const pickWish = (wish: WishItem) => {
     setOpen(undefined);
@@ -80,13 +90,18 @@ function EventForm({ event, wishes, initialDate, initialWish }: { event?: Schedu
   };
   const save = async () => {
     if (!canSave) return;
+    if (custom && custom.getTime() <= Date.now()) {
+      toast('알림을 지금보다 이후로 설정해 주세요.');
+      return;
+    }
     setSaving(true);
     const input = {
       title: title.trim(),
       date: start,
       endDate: end > start ? end : undefined,
       color,
-      remindDaysBefore: remind,
+      reminderAt: custom === undefined ? event?.reminderAt : custom?.toISOString(),
+      remindDaysBefore: custom === undefined ? event?.remindDaysBefore : undefined,
       memo: memo.trim() || undefined,
       wishId,
     };
@@ -94,7 +109,7 @@ function EventForm({ event, wishes, initialDate, initialWish }: { event?: Schedu
       if (event) await repos.schedule.updateEvent(event.id, input);
       else await repos.schedule.createEvent(input);
       // 휴대폰 알림을 새 내용으로 다시 예약한다. 실패해도 일정은 저장됐다
-      const allowed = remind === undefined || (await requestNotifyPermission().catch(() => true));
+      const allowed = !reminder || (await requestNotifyPermission().catch(() => false));
       syncReminders(repos).catch(() => undefined);
       if (!allowed) toast('휴대폰 설정에서 알림을 허용해 주세요');
       router.back();
@@ -153,23 +168,42 @@ function EventForm({ event, wishes, initialDate, initialWish }: { event?: Schedu
       </View>
 
       <View style={styles.field}>
-        <SelectBox label="알림" value={remindLabel(remind)} open={open === 'remind'} onPress={() => toggle('remind')} />
-        {open === 'remind' ? (
-          <View style={styles.list}>
-            {REMIND_OPTIONS.map((days, i) => (
-              <OptionRow
-                key={String(days)}
-                label={remindLabel(days)}
-                divider={i > 0}
-                selected={days === remind}
-                onPress={() => {
-                  setRemind(days);
-                  setOpen(undefined);
-                }}
-              />
-            ))}
+        <View style={styles.select}>
+          <Text style={text('bold', 13, 18, colors.ink, { flex: 1 })}>알림</Text>
+          {reminder ? (
+            <>
+              <Pressable accessibilityRole="button" accessibilityLabel={`알림 날짜 ${fmt.fullDay(toKey(reminder))}`}
+                accessibilityState={{ expanded: open === 'reminderDate' }} onPress={() => toggle('reminderDate')} style={styles.reminderPart}>
+                <Text style={text('medium', 13, 18, open === 'reminderDate' ? colors.ink : colors.text2)}>
+                  {reminder.getFullYear() !== parse(start).getFullYear() ? `${reminder.getFullYear()}. ` : ''}{fmt.monthDay(toKey(reminder))}
+                </Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`알림 시간 ${fmt.time(reminder.toISOString())}`}
+                accessibilityState={{ expanded: open === 'reminderTime' }} onPress={() => toggle('reminderTime')} style={styles.reminderPart}>
+                <Text style={text('medium', 13, 18, open === 'reminderTime' ? colors.ink : colors.text2)}>{fmt.time(reminder.toISOString())}</Text>
+              </Pressable>
+            </>
+          ) : null}
+          <Switch
+            accessibilityLabel="일정 알림"
+            value={!!reminder}
+            onValueChange={toggleReminder}
+            trackColor={{ false: colors.track, true: colors.ink }}
+            thumbColor={colors.white}
+            {...(Platform.OS === 'web' ? { activeThumbColor: colors.white } : {})}
+          />
+        </View>
+        {reminder && open === 'reminderDate' ? (
+          <View style={[styles.list, { padding: 14 }]}>
+            <MonthCalendar value={toKey(reminder)} max={addDays(today(), 365 * 3)} onChange={(date) => {
+              const next = parse(date);
+              next.setHours(reminder.getHours(), reminder.getMinutes());
+              setCustom(next);
+              setOpen(undefined);
+            }} />
           </View>
         ) : null}
+        {reminder && open === 'reminderTime' ? <TimeWheel value={reminder} onChange={setCustom} /> : null}
       </View>
 
       <View style={styles.field}>
@@ -232,6 +266,7 @@ const styles = StyleSheet.create({
   field: { marginTop: 16, gap: 8 },
   select: { height: 49, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1.2, borderColor: colors.track },
   active: { borderColor: colors.ink, borderWidth: 1.5 },
+  reminderPart: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
   list: { backgroundColor: colors.sheetCard, borderWidth: 1, borderColor: colors.border, borderRadius: 14, overflow: 'hidden' },
   option: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 8 },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },

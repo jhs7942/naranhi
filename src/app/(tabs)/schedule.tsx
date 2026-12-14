@@ -21,7 +21,8 @@ export default function ScheduleScreen() {
     const d = parse(params.date ?? now);
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
-  const [selected, setSelected] = useState<DateKey | null>(params.date ?? null);
+  // 짧은 달을 거쳐도 처음 고른 일자를 기억한다 (1/31 → 2/28 → 3/31).
+  const [selectedDay, setSelectedDay] = useState(() => params.date ? parse(params.date).getDate() : null);
 
   const { data, reload } = useQuery(async (r) => {
     const [couple, events, entries, photos] = await Promise.all([
@@ -36,7 +37,11 @@ export default function ScheduleScreen() {
   // 일정 추가에서 돌아오면 새 일정 반영
   useFocusEffect(useCallback(() => reload(), [reload]));
 
-  const cells = useMemo(() => monthCells(cursor), [cursor]);
+  const lastDay = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
+  const cells = useMemo(() => monthCells(cursor, lastDay), [cursor, lastDay]);
+  const day = Math.min(selectedDay ?? parse(now).getDate(), lastDay);
+  const targetDate = toKey(new Date(cursor.getFullYear(), cursor.getMonth(), day));
+  const selected = selectedDay === null ? null : targetDate;
   const firstPhotoByDate = useMemo(() => {
     const m = new Map<DateKey, Photo>();
     data?.photos.forEach((p) => {
@@ -48,14 +53,22 @@ export default function ScheduleScreen() {
   if (!data) return <SafeAreaView edges={['top']} style={styles.screen} />;
   const { couple, events, entries } = data;
   const nextMeet = events.find((e) => e.kind === 'meet' && (e.endDate ?? e.date) >= now);
-  const shiftMonth = (delta: number) => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + delta, 1));
+  const shiftMonth = (delta: number) => {
+    setCursor((c) => new Date(c.getFullYear(), c.getMonth() + delta, 1));
+    setSelectedDay((current) => current ?? parse(now).getDate());
+  };
+  const selectDate = (date: DateKey) => {
+    const d = parse(date);
+    setCursor(new Date(d.getFullYear(), d.getMonth(), 1));
+    setSelectedDay(d.getDate());
+  };
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <View style={styles.header}>
         <Text style={text('bold', 28, 39.2, colors.ink, { letterSpacing: -0.56 })}>일정</Text>
         {nextMeet ? (
-          <Pressable accessibilityRole="button" onPress={() => setSelected(nextMeet.date)} style={styles.meet}>
+          <Pressable accessibilityRole="button" onPress={() => selectDate(nextMeet.date)} style={styles.meet}>
             <Text style={text('regular', 12.5, 17.5, colors.gray)}>다음 만남</Text>
             <Text style={text('bold', 17, 23.8)}>{nextMeet.date <= now ? 'D-day' : dDay(now, nextMeet.date)}</Text>
             <Text style={text('regular', 13, 18.2, colors.text2)}>{fmt.monthDayW(nextMeet.date)}</Text>
@@ -70,12 +83,7 @@ export default function ScheduleScreen() {
           {(selected && selected !== now) || !now.startsWith(toKey(cursor).slice(0, 7)) ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => {
-                // 오늘 칸을 고른 상태로 만들어 오늘 일정과 기록을 바로 보여 준다
-                setSelected(now);
-                const d = parse(now);
-                setCursor(new Date(d.getFullYear(), d.getMonth(), 1));
-              }}
+              onPress={() => selectDate(now)}
               style={styles.todayPill}>
               <Text style={text('medium', 13.5, 18.9, colors.text2)}>오늘</Text>
             </Pressable>
@@ -104,7 +112,7 @@ export default function ScheduleScreen() {
                 photo={firstPhotoByDate.get(key)}
                 // 일정이 여러 개면 먼저 정한 일정의 색만 보여 준다
                 event={events.find((e) => coversDate(e, key))}
-                onPress={() => setSelected((s) => (s === key ? null : key))}
+                onPress={() => setSelectedDay(selected === key ? null : parse(key).getDate())}
               />
             ) : (
               <View key={`blank-${i}`} style={styles.cell} />
@@ -128,8 +136,8 @@ export default function ScheduleScreen() {
       <Fab
         icon="plus"
         iconSize={26}
-        label={`${fmt.monthDayW(selected ?? now).replace(/ .$/, '')}에 일정 추가`}
-        onPress={() => router.push({ pathname: '/schedule-add', params: { date: selected ?? now } })}
+        label={`${fmt.monthDay(targetDate)}에 일정 추가`}
+        onPress={() => router.push({ pathname: '/schedule-add', params: { date: targetDate } })}
       />
     </SafeAreaView>
   );
@@ -140,9 +148,8 @@ function coversDate(event: ScheduleEvent, date: DateKey) {
   return event.date <= date && date <= (event.endDate ?? event.date);
 }
 
-function monthCells(first: Date): (DateKey | null)[] {
+function monthCells(first: Date, days: number): (DateKey | null)[] {
   const lead = first.getDay();
-  const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const cells: (DateKey | null)[] = Array(lead).fill(null);
   for (let d = 1; d <= days; d++) cells.push(toKey(new Date(first.getFullYear(), first.getMonth(), d)));
   return cells;
