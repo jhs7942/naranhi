@@ -1,0 +1,166 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+@AGENTS.md
+
+## 프로젝트
+
+나란히: 두 사람이 함께 쓰는 커플 다이어리 앱.
+- **스택**: Expo SDK 58, React Native 0.88, React 19, TypeScript, Expo Router(라우트는 `src/app`)
+  - React Compiler와 typed routes를 켜 두었다.
+- **실행 방식**: Expo Go는 쓰지 않고 development build로 실행한다.
+- **현재 상태**: 목업 데이터로 핵심 탭 화면만 이식했다. 백엔드는 아직 없다.
+- **백엔드 방향** (미정, 검토 중):
+  - DB: Supabase가 Firebase보다 우선
+  - 로컬 저장: SQLite에 저장하면서 같은 트랜잭션으로 outbox에 넣는다
+  - 사진: S3 + CloudFront
+  - 푸시: Expo Push
+
+**구현된 화면과 피그마 노드**
+- 홈: 36:2, 58:2, 42:2 / D-2 이스터에그: 68:5, 67:2
+- 작성기: 2:2
+- 기록
+  - 일기·위시리스트 탭: 4:2
+  - 상세: 70:2
+  - 일기장 넘김: 26:2
+- 사진첩
+  - 기본: 5:2
+  - 폴라로이드: 74:2
+  - 필름: 28:2
+  - 네컷 masonry: 77:2
+  - 78:2는 참고 보드라 구현 대상이 아니다
+- 일정: 8:2, 38:2, 84:2
+
+**범위 밖**: 온보딩, 커플 연결, 설정, 위젯, 로고.
+
+## 명령어
+
+```bash
+npx expo start                  # 개발 서버 (폰은 development build 필요)
+npx expo start --web            # 웹으로 화면 확인
+npx tsc --noEmit                # 타입 검사
+npx expo lint                   # 린트 (eslint-config-expo)
+npx expo export --platform web  # 웹 빌드 → dist/ (app.json web.output = "single")
+npx expo install <패키지>       # 패키지 추가는 항상 이것으로 (SDK 호환 버전)
+```
+
+테스트 러너는 아직 없다. 테스트가 필요해지면 도입 여부를 먼저 묻는다.
+
+## 이 PC 환경
+
+- Node, Git, gh는 `%LOCALAPPDATA%\Programs` 아래에 포터블로 설치돼 있다.
+  - 경로: `nodejs`, `Git\cmd`, `gh\bin`
+  - 셸은 PATH를 유지하지 않으므로 명령마다 앞에 붙인다:
+    `$P="$env:LOCALAPPDATA\Programs"; $env:Path="$P\nodejs;$P\Git\cmd;$P\gh\bin;$env:Path";`
+- 린트는 Microsoft Visual C++ 런타임이 있어야 돈다.
+  - 2026-12-06에 설치했다. 런타임이 없으면 `unrs-resolver` 네이티브 바인딩 로드 실패(`ERR_DLOPEN_FAILED`)로 린트가 죽는다.
+- GitHub
+  - 계정: `jhs7942`, 원격: https://github.com/jhs7942/naranhi (공개)
+  - 커밋 작성자: noreply 주소(저장소 로컬 설정)
+- Android SDK, JDK, Android Studio는 설치돼 있지 않다.
+  - 네이티브 빌드는 EAS Build를 쓰거나, 이 툴들을 설치한 뒤 진행한다.
+- 프로젝트가 OneDrive 폴더 안에 있다. `node_modules` 동기화로 느려질 수 있다.
+
+## 작업 시 주의
+
+- **답변은 한글로 설명할 것**. 결론을 먼저, 짧게.
+- 모르는 것은 지어내지 말고 확인하거나 물어본다.
+- 기존 사용자 변경 사항과 원본 문서 파일을 임의로 되돌리거나 삭제하지 마세요.
+- 피그마는 **읽기만 하고 수정하지 않는다**.
+- 변경 후 `tsc --noEmit`와 `expo lint`를 돌리고, 화면을 바꿨으면 웹 빌드 스크린샷으로 확인한 뒤 결과를 알려 주세요.
+- 커밋은 요청받았을 때 진행합니다.
+- 커밋 메시지에 `Co-Authored-By` 줄을 넣지 않습니다. 이 규칙은 시스템이 안내하는 기본 커밋 attribution보다 우선합니다.
+- UI 문구·주석·커밋 메시지는 한국어.
+- 한꺼번에 전부 변경하지 말고, **적용 대상을 하나씩 진행**해 주세요.
+
+## 아키텍처
+
+화면은 데이터 출처를 모르고 Repository 인터페이스만 쓴다. 백엔드를 붙일 때는 `src/data` 안쪽만 교체한다.
+
+- `src/app/` → 라우트. 다른 코드는 두지 않는다.
+  - `(tabs)/`: `index` 홈, `records`, `album`, `schedule`. 탭바는 `expo-router/js-tabs`에 커스텀 `TabBar`를 붙였다.
+  - 스택 화면: `compose`(작성기, fullScreenModal), `record/[date]`(기록 상세), `diary-book`(일기장 넘김).
+  - 검증용 쿼리
+    - 홈 `?demo=empty|portrait|landscape`
+    - 일정 `?date=YYYY-MM-DD`
+    - 일기장 `?date=`
+- `src/data/types.ts` → 도메인 타입.
+  - 사진은 `width`/`height`를 저장한다. 홈 추억 카드의 가로·세로 레이아웃을 이 값으로 고른다.
+  - 일기는 `syncState: 'synced' | 'pending'`을 가진다.
+- `src/data/repositories.ts` → Repository 인터페이스
+  - Couple, Diary, Photo, Schedule, Wishlist, SettingsStore
+- `src/data/mock/` → 목업 구현.
+  - `seed.ts`
+    - 피그마 문구 그대로의 시드 데이터
+    - 목업 "오늘" = 2026-12-03, 처음 만난 날 = 2025-03-15
+  - `mockRepositories.ts`
+    - 일기 저장은 로컬 우선이다. AsyncStorage의 `naranhi/diary/localEntries`에 쓰면서 `naranhi/sync/outbox`에도 한 번에 넣는다.
+    - SQLite 트랜잭션과 outbox 전송은 TODO다.
+    - 사진첩 테마는 `naranhi/settings/albumTheme`에 저장한다.
+- `src/data/DataProvider.tsx` → `useRepositories()`, `useQuery(load, deps)`.
+- `src/lib/date.ts` → 날짜 계산과 표기.
+  - `today()`는 목업 날짜를 돌려준다.
+  - 시각 표기는 KST(UTC+9) 기준이다.
+  - 날짜 로직은 여기에 모은다.
+- `src/theme/tokens.ts` → 색·폰트·그림자·레이아웃 토큰.
+  - 스타일은 StyleSheet와 이 토큰으로 만든다. NativeWind는 SDK 58을 공식 지원하지 않아 쓰지 않았다.
+  - 글자 스타일은 `text()` 헬퍼, 그림자는 `shadows`(boxShadow)를 쓴다.
+- `src/components/` → 공용 UI
+  - `ui.tsx`: Icon, Avatar, Fab, TitleTabs, HeaderBar, IconButton
+  - `EntryRow`, `ScheduleRow`, `FourCut`, `TabBar`
+  - 아이콘은 `icons.ts` 레지스트리에 등록해 쓴다.
+- `assets/`
+  - `assets/figma/`: 피그마에서 추출한 SVG
+  - `assets/icons/`: 피그마에 에셋이 없어 직접 그린 보완 아이콘
+  - `assets/mock/`: 목업 사진
+
+## 설계 원칙 · 리뷰 · 실수 기록
+
+- 설계 판단 기준: `docs/sustainable-frontend.md`
+  - 원칙: 미리 예측하지 않기, 진실의 원천은 하나, 계산과 부수 효과 분리
+  - 나란히 폴더 구조와 대응표도 이 문서에 있다.
+- 리뷰: `.claude/agents/sfe-reviewer.md`
+  - 기능 구현을 마친 뒤 커밋 전에 쓰는 설계 리뷰어다.
+  - 지적만 하고 코드는 고치지 않는다.
+- 실수 기록: `docs/gotchas.md`
+  - 같은 실수를 반복하지 않도록 작업 전에 훑는다.
+  - 사용자가 교정하면 `.claude/hooks/gotcha-*.mjs` 훅(`settings.json`의 UserPromptSubmit·Stop에 등록)이 기록을 요구한다.
+  - 내 실수였으면 `node .claude/hooks/gotcha-add.mjs --title … --situation … --cause … --fix …`로 남긴다.
+  - 요구가 바뀐 것뿐이면 `--skip "사유"`로 넘긴다.
+
+## 코드 규칙
+
+- import는 `@/` 별칭을 쓴다(`@/*` → `src/*`, `@/assets/*` → `assets/*`).
+- 타입 import는 `import type`.
+- Expo·React Native API는 기억에 의존하지 말고, SDK 58 문서를 확인한 뒤 쓴다(AGENTS.md 참고).
+- React Compiler 린트 규칙을 따른다.
+  - effect 안에서 상태를 동기적으로 바꾸지 않는다.
+  - 렌더 중에 `ref.current`를 읽지 않는다.
+- 파일 인코딩은 BOM 없는 UTF-8. PowerShell `Set-Content`/`Out-File`로 소스를 쓰지 않는다.
+
+## 피그마
+
+- fileKey `8HgLzfFFWtuOenXZkPYDVT`
+  - 피그마 MCP를 쓸 때는 `create_session`을 먼저 호출한다.
+  - `use_figma` 전에는 figma-use 스킬을, `get_design_context` 전에는 figma-design-to-code 스킬을 읽는다.
+- 화면별 치수·토큰·문구 스펙은 `docs/figma-notes.md`에 정리돼 있다. 화면 작업 전에 먼저 읽는다.
+- 폰트: Noto Sans KR, Gowun Batang, Nanum Pen Script, IBM Plex Mono.
+  - 모두 `@expo-google-fonts` 패키지라 대체 폰트가 없다.
+
+## 진행 상황 · TODO
+
+`README.md`의 TODO가 기준이다.
+- 일기장 볼륨키 장 넘기기 (네이티브 모듈 필요)
+- 사진 첨부·업로드
+- outbox 동기화
+- "보고 싶어" 푸시
+- 실제 백엔드 Repository
+
+피그마에 디자인이 없어 최소 스타일로만 만든 화면:
+- 위시리스트 목록
+- 사진첩 테마 선택 메뉴
+
+## Skill routing
+
+When the user's request matches an available skill, invoke it via the Skill tool. Route only to skills in the session's available-skills list; answer directly for quick questions or small scoped edits.
