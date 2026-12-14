@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -20,7 +21,7 @@ export default function StoryScreen() {
   const repos = useRepositories();
   const toast = useToast();
   const [scale, nextScale] = useTextScale();
-  const { data, reload } = useQuery(
+  const { data, setData } = useQuery(
     async (r) => {
       const [couple, entries, photos] = await Promise.all([r.couple.getCouple(), r.diary.listEntries(), r.photos.listPhotos()]);
       const entry = entries.find((e) => e.id === id);
@@ -28,19 +29,30 @@ export default function StoryScreen() {
     },
     [id],
   );
+  /** 하트 요청을 누른 순서대로 하나씩 보낸다. 연달아 눌러도 마지막 상태가 남는다 */
+  const heartQueue = useRef<Promise<unknown>>(Promise.resolve());
 
   if (!data) return <SafeAreaView style={styles.screen} />;
   const { couple, entry, photo } = data;
   const dayNo = entry ? dayCount(couple.startDate, entry.date) : undefined;
   const hearted = entry?.heartedBy.includes(couple.meId) ?? false;
-  const toggleHeart = async () => {
+  // 하트는 화면을 먼저 바꾸고 저장한다. 실패하면 되돌리고 알린다
+  const flipHeart = () =>
+    setData((current) => {
+      if (!current?.entry) return current;
+      const { heartedBy } = current.entry;
+      const next = heartedBy.includes(couple.meId) ? heartedBy.filter((m) => m !== couple.meId) : [...heartedBy, couple.meId];
+      return { ...current, entry: { ...current.entry, heartedBy: next } };
+    });
+  const toggleHeart = () => {
     if (!entry) return;
-    try {
-      await repos.diary.toggleHeart(entry.id, couple.meId);
-      reload();
-    } catch {
-      toast('하트를 남기지 못했어요');
-    }
+    flipHeart();
+    heartQueue.current = heartQueue.current
+      .then(() => repos.diary.toggleHeart(entry.id, couple.meId))
+      .catch(() => {
+        flipHeart();
+        toast('하트를 남기지 못했어요');
+      });
   };
 
   return (
