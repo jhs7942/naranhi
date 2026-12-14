@@ -1,25 +1,27 @@
 import type { Repositories } from '@/data/repositories';
 import type { Couple, DateKey, DiaryEntry, NewsRead, Notice, NotifySettings, ScheduleEvent } from '@/data/types';
-import { addDays, dayCount, diffDays, fmt, parse } from './date';
+import { addDays, dayCount, diffDays, fmt, parse, today, toKey } from './date';
 import { withParticle } from './korean';
 
-/** 일정 알림은 정한 날 오전 10시에 온다 */
+/** 기념일과 이전 버전에서 설정한 알림의 기본 시각 */
 export const REMIND_HOUR = 10;
 
-/** 고를 수 있는 알림 시점. undefined = 미리 알림 없음 */
-export const REMIND_OPTIONS = [undefined, 0, 1, 3, 7] as const;
+export function eventReminder(event: ScheduleEvent): Date | undefined {
+  if (event.reminderAt) return new Date(event.reminderAt);
+  if (event.remindDaysBefore !== undefined) return remindAt(addDays(event.date, -event.remindDaysBefore));
+}
 
-export function remindLabel(days: number | undefined): string {
-  if (days === undefined) return '미리 알림 없음';
-  const name = days === 0 ? '당일' : days === 1 ? '하루 전' : days === 7 ? '일주일 전' : `${days}일 전`;
-  return `${name} 오전 ${REMIND_HOUR}시`;
+export function remindLabel(event: ScheduleEvent): string {
+  const at = eventReminder(event);
+  return at ? `${fmt.fullDay(toKey(at))} ${fmt.time(at.toISOString())}` : '알림 없음';
 }
 
 /** 앱이 스스로 알리는 일: 일정 알림과 기념일 */
 export interface Reminder {
   id: string;
-  /** 알리는 날. 이날 오전 10시 */
+  /** 알리는 날과 직접 지정한 시각 */
   on: DateKey;
+  at?: string;
   title: string;
   body: string;
   /** 누르면 열 화면 */
@@ -27,18 +29,21 @@ export interface Reminder {
   type: 'schedule' | 'anniversary';
 }
 
-const when = (days: number) => (days === 0 ? '오늘' : days === 1 ? '내일' : `${days}일 뒤`);
+const when = (days: number) => (days === 0 ? '오늘' : days === 1 ? '내일' : days < 0 ? `${-days}일 전` : `${days}일 뒤`);
 
 /** from 날짜부터 days일 안에 울릴 알림. 설정에서 끈 종류는 뺀다 */
 export function remindersBetween(couple: Couple, events: ScheduleEvent[], notify: NotifySettings, from: DateKey, days: number): Reminder[] {
   const until = addDays(from, days);
   const list: Reminder[] = [];
   for (const event of events) {
-    if (event.remindDaysBefore === undefined) continue;
+    const at = eventReminder(event);
+    if (!at) continue;
+    const on = toKey(at);
     list.push({
-      id: `event-${event.id}-${event.date}-${event.remindDaysBefore}`,
-      on: addDays(event.date, -event.remindDaysBefore),
-      title: `${when(event.remindDaysBefore)} ${event.title}`,
+      id: `event-${event.id}-${event.date}-${event.reminderAt ? at.getTime() : event.remindDaysBefore}`,
+      on,
+      at: event.reminderAt,
+      title: `${when(diffDays(on, event.date))} ${event.title}`,
       body: event.memo ?? fmt.longDay(event.date),
       url: `/event/${event.id}`,
       type: event.kind === 'anniversary' ? 'anniversary' : 'schedule',
@@ -116,10 +121,10 @@ export function buildNews(input: { couple: Couple; events: ScheduleEvent[]; entr
   });
 
   const past = remindersBetween(couple, events, notify, addDays(todayKey, -REMINDER_DAYS), REMINDER_DAYS).flatMap((r): Omit<NewsItem, 'unread'>[] => {
-    const at = remindAt(r.on);
+    const at = remindAt(r.on, r.at);
     if (at.getTime() > now) return [];
     // 알림이 온 날이 지나면 '내일', '오늘'이 맞지 않으므로 날짜로 바꿔 보여 준다
-    const title = diffDays(r.on, todayKey) === 0 ? r.title : r.title.replace(/^(오늘은|오늘|내일|\d+일 뒤) /, `${fmt.monthDay(r.on)} 알림 · `);
+    const title = diffDays(r.on, todayKey) === 0 ? r.title : r.title.replace(/^(오늘은|오늘|내일|\d+일 [전뒤]) /, `${fmt.monthDay(r.on)} 알림 · `);
     return [{ id: r.id, kind: 'schedule', title, body: r.body, at: at.toISOString(), url: r.url }];
   });
 
@@ -129,7 +134,8 @@ export function buildNews(input: { couple: Couple; events: ScheduleEvent[]; entr
 }
 
 /** 알림이 울리는 시각 */
-export function remindAt(date: DateKey): Date {
+export function remindAt(date: DateKey, custom?: string): Date {
+  if (custom) return new Date(custom);
   const at = parse(date);
   at.setHours(REMIND_HOUR, 0, 0, 0);
   return at;

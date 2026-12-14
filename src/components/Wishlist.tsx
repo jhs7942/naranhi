@@ -3,8 +3,9 @@ import { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useRepositories } from '@/data/DataProvider';
-import type { ScheduleEvent, WishItem, WishSubGoal } from '@/data/types';
+import type { Photo, ScheduleEvent, WishItem, WishSubGoal } from '@/data/types';
 import { fmt } from '@/lib/date';
+import { completedWishDate } from '@/lib/wish';
 import { colors, text } from '@/theme/tokens';
 import { useToast } from './Toast';
 import { Fab, Icon } from './ui';
@@ -18,6 +19,7 @@ const subKey = (wishId: string, subGoalId: string) => `${wishId}/${subGoalId}`;
 export function Wishlist({
   wishes,
   events,
+  photos,
   query,
   tab,
   onChangeTab: setTab,
@@ -25,6 +27,7 @@ export function Wishlist({
 }: {
   wishes: WishItem[];
   events: ScheduleEvent[];
+  photos: Photo[];
   /** 찾는 말(소문자). 있으면 두 탭을 합쳐 그 말이 들어간 위시만 보여 준다 */
   query: string;
   tab: WishTab;
@@ -40,7 +43,6 @@ export function Wishlist({
   const [pickedSubs, setPickedSubs] = useState<ReadonlySet<string>>(new Set());
 
   const todo = useMemo(() => wishes.filter((w) => !w.done), [wishes]);
-  const done = useMemo(() => wishes.filter((w) => w.done), [wishes]);
   const eventByWish = useMemo(() => {
     const m = new Map<string, ScheduleEvent>();
     events.forEach((e) => {
@@ -48,10 +50,31 @@ export function Wishlist({
     });
     return m;
   }, [events]);
+  const completed = useMemo(() => {
+    const byWish = new Map<string, Photo[]>();
+    for (const photo of photos) {
+      if (!photo.wishId) continue;
+      const group = byWish.get(photo.wishId);
+      if (group) group.push(photo);
+      else byWish.set(photo.wishId, [photo]);
+    }
+    const result = new Map<string, { date?: string; count: number }>();
+    for (const wish of wishes) {
+      if (!wish.done) continue;
+      const group = byWish.get(wish.id);
+      const date = completedWishDate(wish, group?.[0], eventByWish.get(wish.id));
+      result.set(wish.id, { date, count: group?.length ?? 0 });
+    }
+    return result;
+  }, [wishes, photos, eventByWish]);
+  const done = useMemo(() => {
+    const time = (w: WishItem) => w.doneAt ?? completed.get(w.id)?.date ?? '';
+    return wishes.filter((w) => w.done).sort((a, b) => time(b).localeCompare(time(a)));
+  }, [wishes, completed]);
 
   const matches = (w: WishItem) => [w.title, ...w.subGoals.map((s) => s.title)].some((t) => t.toLowerCase().includes(query));
   const list = query ? wishes.filter(matches) : tab === 'todo' ? todo : done;
-  const visible = showAll || query ? list : list.slice(0, INITIAL_VISIBLE);
+  const visible = showAll || query || tab === 'done' ? list : list.slice(0, INITIAL_VISIBLE);
   const hiddenCount = list.length - visible.length;
   const percent = wishes.length === 0 ? 0 : Math.round((done.length / wishes.length) * 100);
   const pickedCount = pickedWishes.size + pickedSubs.size;
@@ -126,6 +149,7 @@ export function Wishlist({
             wish={wish}
             first={i === 0}
             event={eventByWish.get(wish.id)}
+            completed={completed.get(wish.id)}
             expanded={expanded.has(wish.id)}
             editing={editing}
             picked={pickedWishes.has(wish.id)}
@@ -191,6 +215,7 @@ function WishGroup({
   wish,
   first,
   event,
+  completed,
   expanded,
   editing,
   picked,
@@ -206,6 +231,7 @@ function WishGroup({
   wish: WishItem;
   first: boolean;
   event?: ScheduleEvent;
+  completed?: { date?: string; count: number };
   expanded: boolean;
   editing: boolean;
   picked: boolean;
@@ -233,7 +259,11 @@ function WishGroup({
           style={styles.wishMain}>
           <View style={styles.wishText}>
             <Text style={text('batang', 15.5, 22, wish.done ? colors.doneText : colors.ink, wish.done ? styles.strike : undefined)}>{wish.title}</Text>
-            {event ? (
+            {completed?.date ? (
+              <Text style={text('regular', 12, 17, colors.gray)}>
+                {fmt.fullDay(completed.date)}{completed.count ? `  ·  사진 ${completed.count}장` : ''}
+              </Text>
+            ) : event ? (
               <View style={styles.chip}>
                 <Text style={text('bold', 10.5, 15, colors.do.fg)}>{fmt.dotRange(event.date, event.endDate)}</Text>
               </View>

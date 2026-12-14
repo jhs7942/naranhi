@@ -15,7 +15,7 @@ import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { DateKey, DiaryEntry } from '@/data/types';
 import { isChristmasSeason } from '@/lib/bgm';
 import { fmt, today } from '@/lib/date';
-import { pickPhotos, type PickedPhoto } from '@/lib/photoFile';
+import { pendingPhotoFile, pickDiaryPhotos, removePendingPhoto, type DiaryPhoto, type PickedPhoto } from '@/lib/photoFile';
 import { colors, text } from '@/theme/tokens';
 
 /** 글 하나에 붙일 수 있는 사진 수 */
@@ -38,7 +38,7 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
   const toast = useToast();
   const [date, setDate] = useState(initialDate);
   const [body, setBody] = useState(entry?.body ?? '');
-  const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  const [photos, setPhotos] = useState<DiaryPhoto[]>([]);
   /** 이미 저장한 사진의 id. 글 저장만 실패해 다시 남길 때 사진이 두 번 올라가지 않게 한다 */
   const savedPhotos = useRef(new Map<string, string>());
   const [picking, setPicking] = useState(false);
@@ -62,23 +62,39 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
     }
     setPicking(true);
     try {
-      const added = await pickPhotos(MAX_PHOTOS - photos.length);
+      const added = await pickDiaryPhotos(MAX_PHOTOS - photos.length);
       setPhotos((list) => [...list, ...added]);
+      for (const item of added) {
+        item.ready.then((photo) => {
+          if (photo) return;
+          setPhotos((list) => list.filter((p) => p !== item));
+          toast('준비하지 못한 사진이 있어요. 다시 선택해 주세요.');
+        });
+      }
     } catch {
       toast('사진을 불러오지 못했어요');
     } finally {
       setPicking(false);
     }
   };
-  /** 아직 저장하지 않은 사진만 저장하고, 붙인 순서대로 id를 돌려준다 */
-  const savePhotos = async () => {
-    const fresh = photos.filter((p) => !savedPhotos.current.has(p.uri));
+  const discard = (item: DiaryPhoto) => {
+    item.ready.then((photo) => {
+      if (photo && !savedPhotos.current.has(photo.uri)) removePendingPhoto(pendingPhotoFile(photo.uri));
+    }).catch(() => undefined);
+  };
+  /** 준비가 끝난 순서와 무관하게 붙인 순서대로 저장한다. */
+  const savePhotos = async (ready: PickedPhoto[]) => {
+    const fresh = ready.filter((p) => !savedPhotos.current.has(p.uri));
     if (fresh.length > 0) {
       // 일기에 붙인 사진은 찍은 날이 아니라 일기 날짜에 모은다
-      const ids = await repos.photos.addPhotos(fresh.map((p) => ({ uri: p.uri, width: p.width, height: p.height, takenOn: date, kind: 'photo', wishId })));
+      const ids = await repos.photos.addPhotos(
+        fresh.map(({ uri, width, height, fourCutLayout }) => ({
+          uri, width, height, takenOn: date, kind: fourCutLayout ? 'fourcut' : 'photo', fourCutLayout, wishId,
+        })),
+      );
       fresh.forEach((p, i) => savedPhotos.current.set(p.uri, ids[i]));
     }
-    return photos.flatMap((p) => savedPhotos.current.get(p.uri) ?? []);
+    return ready.flatMap((p) => savedPhotos.current.get(p.uri) ?? []);
   };
 
   const save = async () => {
@@ -86,7 +102,11 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
     setSaving(true);
     try {
       if (entry) await repos.diary.updateEntry(entry.id, body.trim());
-      else await repos.diary.createEntry({ date, authorId: meId, body: body.trim(), photoIds: await savePhotos() });
+      else {
+        const ready = (await Promise.all(photos.map((p) => p.ready))).filter((p): p is PickedPhoto => !!p);
+        if (ready.length !== photos.length) return;
+        await repos.diary.createEntry({ date, authorId: meId, body: body.trim(), photoIds: await savePhotos(ready) });
+      }
       closePanel();
       router.back();
     } catch {
@@ -99,6 +119,7 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
 
   // 쓰던 글이 실수로 사라지지 않게 한 번 묻는다
   const close = () => {
+    if (saving) return;
     if (changed) setPanel('leave');
     else router.back();
   };
@@ -106,11 +127,11 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
   useEffect(() => {
     if (!changed) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      setPanel('leave');
+      if (!saving) setPanel('leave');
       return true;
     });
     return () => subscription.remove();
-  }, [changed]);
+  }, [changed, saving]);
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -122,7 +143,7 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
             </Pressable>
           </View>
           {/* 이미 남긴 글은 날짜를 바꾸지 않는다 */}
-          <Pressable accessibilityRole="button" accessibilityLabel="날짜 바꾸기" disabled={!!entry} onPress={() => setPanel('date')} style={styles.dateButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel="날짜 바꾸기" disabled={!!entry || saving} onPress={() => setPanel('date')} style={styles.dateButton}>
             <Text style={text('bold', 16, 19.2)}>
               {date === today() ? '오늘 ' : ''}
               {fmt.monthDayW(date)}
@@ -138,6 +159,7 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
         <View style={styles.editor}>
           <TextInput
             value={body}
+            editable={!saving}
             onChangeText={setBody}
             placeholder={date === today() ? '오늘은 어땠어요?' : '이날은 어땠어요?'}
             placeholderTextColor={colors.gray}
@@ -152,14 +174,17 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
         {photos.length > 0 ? (
           <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.photos}>
             {photos.map((p, i) => (
-              <View key={p.uri} style={styles.photo}>
-                <Image source={{ uri: p.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+              <View key={`${i}-${p.preview}`} style={styles.photo}>
+                <Image source={{ uri: p.preview }} style={StyleSheet.absoluteFill} contentFit="cover" />
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${i + 1}번째 사진 빼기`}
                   hitSlop={8}
                   disabled={saving}
-                  onPress={() => setPhotos((list) => list.filter((x) => x.uri !== p.uri))}
+                  onPress={() => {
+                    discard(p);
+                    setPhotos((list) => list.filter((x) => x !== p));
+                  }}
                   style={styles.photoRemove}>
                   <Icon name="x" size={14} tint={colors.white} />
                 </Pressable>
@@ -180,7 +205,7 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
             disabled={!canSave}
             onPress={save}
             style={[styles.saveButton, canSave && { backgroundColor: colors.ink }]}>
-            <Text style={text('bold', 15, 21, canSave ? colors.white : colors.gray)}>남기기</Text>
+            <Text style={text('bold', 15, 21, canSave ? colors.white : colors.gray)}>{saving ? '저장 중…' : '남기기'}</Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -201,6 +226,7 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
         <PanelTextButton
           label="저장하지 않고 닫기"
           onPress={() => {
+            photos.forEach(discard);
             closePanel();
             router.back();
           }}

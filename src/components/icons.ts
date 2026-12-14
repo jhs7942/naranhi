@@ -30,6 +30,8 @@ export const icons = {
   search: require('@/assets/figma/ic-search.svg'),
   penWhite: require('@/assets/figma/ic-pen-white.svg'),
   filter: require('@/assets/figma/ic-filter.svg'),
+  starOutline: require('@/assets/icons/star-outline.svg'),
+  selectPhotos: require('@/assets/icons/select-photos.svg'),
   starBadge: require('@/assets/figma/ic-star-badge.svg'),
   imageFab: require('@/assets/figma/ic-image-fab.svg'),
   tabHome: require('@/assets/figma/tab-home-active.svg'),

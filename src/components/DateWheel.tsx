@@ -46,6 +46,26 @@ export function DateWheel({ value, minYear, max, onChange }: { value: DateKey; m
   );
 }
 
+const hours = range(0, 23);
+const minutes = range(0, 59);
+
+/** 날짜 휠과 같은 조작으로 시·분을 고른다. */
+export function TimeWheel({ value, onChange }: { value: Date; onChange: (time: Date) => void }) {
+  const pick = (hour: number, minute: number) => {
+    const next = new Date(value);
+    next.setHours(hour, minute, 0, 0);
+    onChange(next);
+  };
+  return (
+    <View style={styles.frame}>
+      <View style={styles.selected} />
+      <Column label="시" items={hours} value={value.getHours()} onChange={(hour) => pick(hour, value.getMinutes())} />
+      <Text style={text('medium', 20, ROW, colors.gray, { alignSelf: 'center' })}>:</Text>
+      <Column label="분" items={minutes} value={value.getMinutes()} onChange={(minute) => pick(value.getHours(), minute)} />
+    </View>
+  );
+}
+
 function Column({ label, items, value, onChange }: { label: string; items: number[]; value: number; onChange: (v: number) => void }) {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   /** 스크롤이 지금 가리키는 칸. 바깥에서 값이 바뀌었을 때만 스크롤을 옮기려고 기억한다 */
@@ -90,7 +110,9 @@ function Column({ label, items, value, onChange }: { label: string; items: numbe
             accessibilityState={{ selected: distance === 0 }}
             onPress={() => onChange(item)}
             style={styles.row}>
-            <Text style={distance === 0 ? text('bold', 22, ROW) : text('regular', 20, ROW, distance === 1 ? colors.checkbox : colors.photoBg)}>{item}</Text>
+            <Text style={distance === 0 ? text('bold', 22, ROW) : text('regular', 20, ROW, distance === 1 ? colors.checkbox : colors.photoBg)}>
+              {label === '시' || label === '분' ? String(item).padStart(2, '0') : item}
+            </Text>
           </Pressable>
         );
       })}
