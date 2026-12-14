@@ -22,7 +22,8 @@ SplashScreen.preventAutoHideAsync();
 
 const sheetOptions = {
   presentation: 'transparentModal',
-  animation: 'slide_from_bottom',
+  // 어두운 배경은 페이드로만 나타난다. 흰 시트가 올라오는 움직임은 SheetScreen이 따로 준다
+  animation: 'fade',
   contentStyle: { backgroundColor: 'transparent' },
 } as const;
 
