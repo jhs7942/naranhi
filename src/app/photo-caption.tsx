@@ -1,15 +1,19 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SheetButtons, SheetInput, SheetScreen, SheetTitle } from '@/components/Sheet';
+import { useAndroidKeyboardLift } from '@/components/Sheet';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import { MAX_CAPTION, type MemberId, type Photo } from '@/data/types';
-import { colors, text } from '@/theme/tokens';
+import { text } from '@/theme/tokens';
 
 /**
- * 사진 한줄쓰기 바텀시트 (피그마 '사진첩 7 · 한줄쓰기', '사진첩 9 · 한 줄 수정').
- * 홈의 '글쓰기'에서 연다. 4단계에서 사진첩의 사진 크게 보기도 이 화면을 쓴다.
+ * 사진 한줄쓰기 (피그마 '사진첩 7 · 한줄쓰기', '사진첩 9 · 한 줄 수정').
+ * 홈의 '글쓰기'와 사진 크게 보기에서 연다.
+ * 흰 바텀시트 없이, 어둡게 깔린 화면 위에 흰 손글씨로 바로 쓰는 모양이다 (2026-12-14 사용자 요청: 시트가 안 예쁨).
+ * 위 왼쪽 '취소', 오른쪽 '저장'. 빈 곳을 눌러도 닫힌다.
  */
 export default function PhotoCaptionScreen() {
   const { photoId } = useLocalSearchParams<{ photoId: string }>();
@@ -18,11 +22,17 @@ export default function PhotoCaptionScreen() {
     return { meId: couple.meId, photo };
   }, [photoId]);
 
+  const insets = useSafeAreaInsets();
+  const dim = useRef<ComponentRef<typeof View>>(null);
+  // 안드로이드: 키보드가 가리는 만큼 아래를 비워, 쓰는 글이 늘 키보드 위 가운데에 오게 한다
+  const androidLift = useAndroidKeyboardLift(dim);
+
   return (
-    <SheetScreen>
+    <View ref={dim} style={[styles.dim, { paddingTop: insets.top, paddingBottom: Math.max(androidLift, insets.bottom) }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={() => router.back()} style={StyleSheet.absoluteFill} />
       {/* 불러온 글귀로 입력 초깃값을 정하므로, 데이터가 온 뒤에 폼을 그린다 */}
       {data?.photo ? <CaptionForm photo={data.photo} meId={data.meId} /> : null}
-    </SheetScreen>
+    </View>
   );
 }
 
@@ -49,23 +59,57 @@ function CaptionForm({ photo, meId }: { photo: Photo; meId: MemberId }) {
   };
 
   return (
-    <View>
-      <SheetTitle>{photo.caption ? '한 줄 수정' : '한줄쓰기'}</SheetTitle>
-      <View style={{ marginTop: 16, marginBottom: 18 }}>
-        <SheetInput
+    // box-none: 글자·버튼이 없는 빈 곳을 누르면 뒤의 '닫기'가 눌린다
+    <Animated.View entering={FadeIn.duration(220)} style={styles.form} pointerEvents="box-none">
+      <View style={styles.topBar}>
+        <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
+          <Text style={text('medium', 16, 22, 'rgba(255,255,255,0.85)')}>취소</Text>
+        </Pressable>
+        <Text style={text('bold', 16, 22, '#ffffff')}>{photo.caption ? '한 줄 수정' : '한줄쓰기'}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canSave }}
+          disabled={!canSave}
+          onPress={save}
+          hitSlop={12}
+          style={!canSave && { opacity: 0.35 }}>
+          <Text style={text('bold', 16, 22, '#ffffff')}>{saving ? '저장 중…' : '저장'}</Text>
+        </Pressable>
+      </View>
+
+      {/* 가운데: 흰 손글씨 입력 + 글자 수 */}
+      <View style={styles.center} pointerEvents="box-none">
+        <TextInput
           value={value}
           onChangeText={setValue}
-          max={MAX_CAPTION}
+          maxLength={MAX_CAPTION}
           placeholder="이 사진에 한 줄을 남겨주세요"
+          placeholderTextColor="rgba(255,255,255,0.45)"
           accessibilityLabel="사진에 남길 한 줄"
           autoFocus
+          multiline
+          // 줄바꿈 대신 키보드의 완료로 저장한다 (한 줄 글귀)
+          submitBehavior="submit"
           returnKeyType="done"
           onSubmitEditing={save}
-          style={text('regular', 15)}
+          selectionColor="#ffffff"
+          cursorColor="#ffffff"
+          style={[text('pen', 32, 40, '#ffffff'), styles.input]}
         />
-        {failed ? <Text style={text('regular', 12, 18, colors.red, { marginTop: 8 })}>저장하지 못했어요. 다시 시도해주세요.</Text> : null}
+        <Text style={text('medium', 12, 16, 'rgba(255,255,255,0.6)', { marginTop: 10 })}>
+          {value.length}/{MAX_CAPTION}
+        </Text>
+        {failed ? <Text style={text('regular', 13, 18, '#ffb4b4', { marginTop: 8 })}>저장하지 못했어요. 다시 시도해주세요.</Text> : null}
       </View>
-      <SheetButtons canSave={canSave} onSave={save} />
-    </View>
+    </Animated.View>
   );
 }
+
+const styles = StyleSheet.create({
+  // 한줄쓰기는 흰 시트가 없어 글자가 잘 보이도록 시트 화면보다 조금 더 어둡게 깐다
+  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.62)' },
+  form: { flex: 1 },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
+  input: { width: '100%', textAlign: 'center', padding: 0, outlineStyle: 'none' } as object,
+});

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, text } from '@/theme/tokens';
@@ -19,29 +20,33 @@ export function SheetScreen({ top, children }: { top?: number; children: ReactNo
   const androidLift = useAndroidKeyboardLift(dim);
   return (
     // 안드로이드: 키보드가 가리는 만큼 시트를 밀어 올린다 (아래 useAndroidKeyboardLift)
+    // 어두운 배경은 화면(라우트)째 제자리에서 페이드로 나타나고(_layout의 sheetOptions),
+    // 흰 시트만 아래에서 미끄러져 올라온다 (전에는 어두운 배경까지 같이 올라왔다)
     <View ref={dim} style={[styles.dim, { paddingBottom: androidLift }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={() => router.back()} style={StyleSheet.absoluteFill} />
-      {/* 아이폰은 KeyboardAvoidingView가 키보드만큼 올려 준다 */}
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.sheet, fitContent ? styles.sheetFit : { marginTop: insets.top + top }]}>
-        <View style={styles.grabber} />
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 20, paddingBottom: insets.bottom + 12 }}>
-          {children}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <Animated.View
+        entering={SlideInDown.duration(280)}
+        style={fitContent ? styles.sheetFit : [styles.sheetFull, { marginTop: insets.top + top }]}>
+        {/* 아이폰은 KeyboardAvoidingView가 키보드만큼 올려 준다 */}
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.sheet, fitContent ? styles.sheetFit : styles.sheetFull]}>
+          <View style={styles.grabber} />
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 20, paddingBottom: insets.bottom + 12 }}>
+            {children}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Animated.View>
     </View>
   );
 }
 
 /**
- * 안드로이드에서 키보드가 시트를 가리는 높이.
+ * 안드로이드에서 키보드가 시트를 가리는 높이. (한줄쓰기 화면도 같이 쓴다)
  * 안드로이드는 화면 끝까지 그리는 방식(edge-to-edge)이라 키보드가 떠도 화면이 줄어들지 않고,
  * 투명 모달 안의 KeyboardAvoidingView는 올라가는 높이를 잘못 재는 일이 많았다.
  * 그래서 키보드 윗변과 이 화면의 아랫변을 직접 비교해 겹치는 만큼만 올린다.
  * (전에는 한줄쓰기 창이 키보드에 가려 쓰는 글이 보이지 않았다)
  */
-function useAndroidKeyboardLift(target: RefObject<ComponentRef<typeof View> | null>) {
+export function useAndroidKeyboardLift(target: RefObject<ComponentRef<typeof View> | null>) {
   const [lift, setLift] = useState(0);
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -132,8 +137,14 @@ export function SheetButtons({ canSave, onSave }: { canSave: boolean; onSave: ()
 
 const styles = StyleSheet.create({
   dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheet: { flex: 1, backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 10, overflow: 'hidden' },
-  sheetFit: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', marginTop: 'auto' },
+  // 공통 모양만 둔다. flex: 1을 여기 두면 안 된다:
+  // 네이티브(Yoga)는 flexBasis: 'auto'를 '안 정함'으로 봐서 flex: 1의 시작 높이 0이 남고,
+  // 내용 높이 시트가 높이 0(위 여백 10px만 흰 줄로 보임)으로 접혔다. 웹(CSS)에서만 멀쩡했다.
+  sheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 10, overflow: 'hidden' },
+  // top을 준 시트: 위에서 top만큼 띄우고 남은 화면을 채운다
+  sheetFull: { flex: 1 },
+  // 내용 높이 시트: 내용만큼 아래에 붙고, 내용이 화면보다 길면 줄어들어 안에서 스크롤된다
+  sheetFit: { flexShrink: 1, marginTop: 'auto' },
   grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.grabber },
   label: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   input: {
