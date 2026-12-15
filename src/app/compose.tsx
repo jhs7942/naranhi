@@ -13,6 +13,7 @@ import { useToast } from '@/components/Toast';
 import { Icon, IconButton } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { DateKey, DiaryEntry } from '@/data/types';
+import { track } from '@/lib/analytics';
 import { isChristmasSeason } from '@/lib/bgm';
 import { fmt, today } from '@/lib/date';
 import { pendingPhotoFile, pickDiaryPhotos, removePendingPhoto, type DiaryPhoto, type PickedPhoto } from '@/lib/photoFile';
@@ -106,6 +107,8 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
         const ready = (await Promise.all(photos.map((p) => p.ready))).filter((p): p is PickedPhoto => !!p);
         if (ready.length !== photos.length) return;
         await repos.diary.createEntry({ date, authorId: meId, body: body.trim(), photoIds: await savePhotos(ready) });
+        // 애널리틱스: 새 일기 (글 내용은 보내지 않고 사진 수와 글이 있는지만)
+        track({ name: 'diary_create', params: { photo_count: ready.length, has_text: body.trim().length > 0 } });
       }
       closePanel();
       router.back();
@@ -194,7 +197,8 @@ function Editor({ meId, entry, initialDate, wishId }: { meId?: DiaryEntry['autho
         ) : null}
 
         {christmas ? <ChristmasStrip /> : null}
-        <View style={styles.toolbar}>
+        {/* 크리스마스 띠의 눈 덮인 땅이 툴바로 이어지도록 그때는 경계선을 뺀다 */}
+        <View style={[styles.toolbar, christmas && { borderTopWidth: 0 }]}>
           {/* 이미 남긴 글은 내용만 고친다. 사진은 사진첩에서 관리한다 */}
           {entry ? null : <IconButton icon="photoAttach" label="사진 첨부" onPress={attach} />}
           {picking ? <Text style={text('regular', 12.5, 18, colors.gray)}>사진을 준비하고 있어요</Text> : null}

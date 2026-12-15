@@ -8,7 +8,9 @@
     "scheme": "naranhi",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.jhs7942.naranhi",
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.jhs7942.naranhi",
