@@ -504,3 +504,18 @@
 - 감도: decelerationRate fast → normal. 세게 튕기면 여러 칸을 굴러감. 칸 맞춤(snap)은 유지
 - 값은 손 떼고 멈췄을 때만 알림 (굴리는 중 매번 알리면 일정 추가 화면 전체가 다시 그려져 버벅였음). 칸을 누르면 그 칸으로 부드럽게 굴러감
 - 확인: tsc·lint 통과. 폰에서 굴려 보는 확인은 사용자
+
+[32] 애플 로그인 · 구글 애널리틱스 최소 이벤트 (2026-12-15)
+- 애플로 로그인 (아이폰 전용)
+  · 로그인 화면 SNS 버튼 줄 오른쪽 끝에 검은 동그라미 애플 버튼. 아이폰에서만 보이고 안드로이드·웹에는 안 보임
+  · 아이폰 기본 애플 로그인 창 → 받은 토큰으로 Supabase 로그인 (nonce로 토큰 재사용 방지)
+  · 애플이 처음 한 번만 주는 이름은 계정 정보(full_name)에 저장
+  · app.json: ios.bundleIdentifier = com.jhs7942.naranhi, ios.usesAppleSignIn = true
+  · 쓰려면: 애플 개발자 계정에서 App ID에 Sign in with Apple 켜기 + Supabase Apple 로그인 켜고 Client IDs에 com.jhs7942.naranhi
+- 구글 애널리틱스(GA4) 이벤트 3개만 (lib/analytics.ts)
+  · sign_up(첫 가입, method=kakao/google/naver/apple) · invite_accept(초대 수락) · diary_create(새 일기, 사진 수·글 유무)
+  · 이름·이메일·글 내용·계정 id는 안 보냄. 기기별 무작위 번호만 사용
+  · 네이티브 모듈 없이 HTTP(Measurement Protocol)로 전송. 설정값이 없으면 아무것도 안 함
+  · 쓰려면: GA4 웹 데이터 스트림의 측정 ID와 API 비밀번호를 EAS 환경 변수 EXPO_PUBLIC_GA_MEASUREMENT_ID / EXPO_PUBLIC_GA_API_SECRET에 넣고 다시 빌드
+- 개인정보 처리방침: 애플 계정 정보, 앱 이용 통계, Google 애널리틱스(해외 처리) 추가. 시행일 12월 15일로 변경
+- 새 패키지: expo-apple-authentication
