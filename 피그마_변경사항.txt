@@ -519,3 +519,12 @@
   · 쓰려면: GA4 웹 데이터 스트림의 측정 ID와 API 비밀번호를 EAS 환경 변수 EXPO_PUBLIC_GA_MEASUREMENT_ID / EXPO_PUBLIC_GA_API_SECRET에 넣고 다시 빌드
 - 개인정보 처리방침: 애플 계정 정보, 앱 이용 통계, Google 애널리틱스(해외 처리) 추가. 시행일 12월 15일로 변경
 - 새 패키지: expo-apple-authentication
+
+[33] 애플 심사 대비 설정 2개 (2026-12-15)
+- 백그라운드 오디오 끔 (app.json expo-audio 플러그인 enableBackgroundPlayback: false)
+  · expo-audio 기본값이 iOS에 '백그라운드에서 오디오 재생' 권한(UIBackgroundModes audio)을 넣고 있었음
+  · 브금은 일기 쓰는 동안에만 나오므로, 안 쓰는 권한을 신고하면 심사 가이드라인 2.5.4로 반려될 수 있음
+  · 안드로이드 백그라운드 재생 서비스도 같이 빠짐. 앱을 나가면 브금이 멈춤 (원래 의도와 같음)
+- 수출 규정 암호화 답변 자동 (app.json ios.config.usesNonExemptEncryption: false)
+  · 앱은 HTTPS 같은 기본 암호화만 써서 '해당 없음'. 빌드 올릴 때마다 App Store Connect에서 묻던 질문이 사라짐
+- 확인: expo config introspect로 iOS 설정에서 UIBackgroundModes 사라짐, ITSAppUsesNonExemptEncryption=false 들어감 확인
