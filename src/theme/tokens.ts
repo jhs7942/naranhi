@@ -42,6 +42,33 @@ export const colors = {
     track: '#d9d6ce',
     buttonBorder: '#dad7cf',
   },
+  /** 바인더 디자인의 재료 색 (피그마 OScDc7G0ghXQG6l9xsBlFI '나란히 색') */
+  binder: {
+    leather: '#2b2321',
+    nav: '#211d1c',
+    navActive: '#493f3b',
+    navBorder: 'rgba(255,255,255,0.12)',
+    onDark: '#ffffff',
+    onDarkSoft: 'rgba(255,255,255,0.72)',
+    label: '#f6f4ef',
+    labelInk: '#1d1c22',
+    paper: '#f4f2ec',
+    paperSoft: '#e7e4dd',
+    paperText: '#55524c',
+    paperCaption: '#6a665f',
+    paperRule: 'rgba(50,55,80,0.38)',
+    /** 커플이 쓴 글의 볼펜 색 */
+    pen: '#2452c8',
+    /** 배경 흐림 없이 글이 읽히도록 피그마(56%)보다 덜 비치게 한다 */
+    tracing: 'rgba(247,246,242,0.8)',
+    sleeve: 'rgba(226,219,213,0.16)',
+    spine: 'rgba(228,224,219,0.74)',
+    hole: '#231c1a',
+    ticket: '#a8d2ea',
+    ticketInk: '#1b2a33',
+    ticketCut: 'rgba(20,40,55,0.5)',
+    news: '#ff8a1e',
+  },
   film: {
     strip: '#161614',
     frame: '#2a2a27',
@@ -64,6 +91,8 @@ export const fonts = {
   mono: 'IBMPlexMono_400Regular',
   monoMedium: 'IBMPlexMono_500Medium',
   monoSemiBold: 'IBMPlexMono_600SemiBold',
+  /** 홈의 큰 날짜 */
+  serifItalic: 'InstrumentSerif_400Regular_Italic',
   /** 초대 코드 (피그마 'Cousine Bold') */
   code: 'Cousine_700Bold',
 } as const;
@@ -99,11 +128,17 @@ export const shadows = {
   popover: shadow('0px 6px 18px rgba(0,0,0,0.22)', 8),
   film: shadow('0px 2px 6px rgba(0,0,0,0.12)', 2),
   paper: shadow('0px 2px 6px rgba(40,36,30,0.10)', 2),
+  /** 바인더 디자인: 속지 위에 놓인 종이와 하단 메뉴 */
+  nav: shadow('0px 6px 16px rgba(0,0,0,0.35)', 8),
+  print: shadow('7px 14px 33px rgba(0,0,0,0.30), 3px 4px 9px rgba(0,0,0,0.22), 1px 1px 1px rgba(0,0,0,0.30)', 0),
+  slip: shadow('4px 8px 21px rgba(0,0,0,0.20), 2px 3px 6px rgba(0,0,0,0.15), 1px 1px 1px rgba(0,0,0,0.25)', 0),
+  sleeve: shadow('10px 22px 34px rgba(0,0,0,0.50)', 0),
 } as const;
 
 export const layout = {
   /** 피그마 화면 폭 */
   designWidth: 390,
   screenPadding: 20,
-  tabBarHeight: 58,
+  /** 하단 메뉴의 둥근 막대 높이 */
+  tabBarHeight: 64,
 } as const;

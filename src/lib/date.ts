@@ -3,6 +3,7 @@ import { MOCK_TODAY } from '@/data/mock/seed';
 import { supabase } from '@/lib/supabase';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+const WEEKDAYS_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
 
 /**
  * 앱 기준 '오늘'. 목업 모드(Supabase 설정 없음)에서는 피그마와 같은 2026-12-03으로 고정하고,
@@ -67,6 +68,10 @@ export const fmt = {
   yearMonth: (k: DateKey) => `${parse(k).getFullYear()}년 ${parse(k).getMonth() + 1}월`,
   /** 12.5 */
   dotMonthDay: (k: DateKey) => `${parse(k).getMonth() + 1}.${parse(k).getDate()}`,
+  /** 12.19 토 */
+  dotMonthDayW: (k: DateKey) => `${fmt.dotMonthDay(k)} ${weekday(k)}`,
+  /** 12.19 SAT */
+  ticketDay: (k: DateKey) => `${fmt.dotMonthDay(k)} ${WEEKDAYS_EN[parse(k).getDay()]}`,
   /** 12.12–13 (같은 달) / 12.31–1.1 / 하루면 12.12 */
   dotRange: (a: DateKey, b?: DateKey) => {
     const start = `${parse(a).getMonth() + 1}.${parse(a).getDate()}`;
