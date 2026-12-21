@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -11,6 +11,7 @@ import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { Couple, DateKey, DiaryEntry, Photo } from '@/data/types';
 import { dayCount, fmt, today } from '@/lib/date';
 import { toggleHeartedBy } from '@/lib/heart';
+import { useHeartToggle } from '@/lib/useHeartToggle';
 import { colors, text } from '@/theme/tokens';
 
 /** 기록 4 · 상세 */
@@ -29,8 +30,7 @@ export default function RecordDetailScreen() {
   /** '기록 지우기'를 눌러 지울지 묻는 중인 글 */
   const [deletingEntry, setDeletingEntry] = useState<DiaryEntry | undefined>(undefined);
   const [deleting, setDeleting] = useState(false);
-  /** 하트 요청을 누른 순서대로 하나씩 보낸다. 연달아 눌러도 마지막 상태가 남는다 */
-  const heartQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const toggleHeart = useHeartToggle();
 
   if (!data) return <SafeAreaView style={styles.screen} />;
   const { couple, photos } = data;
@@ -41,7 +41,6 @@ export default function RecordDetailScreen() {
   const dayNo = dayCount(couple.startDate, date);
   const closePanel = () => setDeletingEntry(undefined);
 
-  // 하트는 화면을 먼저 바꾸고 저장한다. 실패하면 되돌리고 알린다
   const flipHeart = (entryId: string) =>
     setData(
       (current) =>
@@ -52,15 +51,6 @@ export default function RecordDetailScreen() {
           ),
         },
     );
-  const toggleHeart = (entry: DiaryEntry) => {
-    flipHeart(entry.id);
-    heartQueue.current = heartQueue.current
-      .then(() => repos.diary.toggleHeart(entry.id, couple.meId))
-      .catch(() => {
-        flipHeart(entry.id);
-        toast('하트를 남기지 못했어요');
-      });
-  };
   /** 편집 모드에서 저장. 글이 바뀌었으면 고치고, 뺀 사진은 사진첩에서도 지운다 */
   const saveEdit = async (entry: DiaryEntry, body: string, removedPhotoIds: string[]) => {
     try {
@@ -130,7 +120,7 @@ export default function RecordDetailScreen() {
               couple={couple}
               photos={entryPhotos}
               first={i === 0}
-              onToggleHeart={() => toggleHeart(e)}
+              onToggleHeart={() => toggleHeart(e.id, couple.meId, () => flipHeart(e.id))}
               // 한 번에 한 글만 고친다
               onEdit={() => setEditingId(e.id)}
             />

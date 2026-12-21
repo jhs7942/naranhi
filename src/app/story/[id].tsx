@@ -1,15 +1,14 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PanelButton } from '@/components/BottomPanel';
-import { useToast } from '@/components/Toast';
 import { Icon, IconButton } from '@/components/ui';
-import { useQuery, useRepositories } from '@/data/DataProvider';
+import { useQuery } from '@/data/DataProvider';
 import { ago, dayCount, fmt, today } from '@/lib/date';
 import { toggleHeartedBy } from '@/lib/heart';
+import { useHeartToggle } from '@/lib/useHeartToggle';
 import { useTextScale } from '@/lib/useTextScale';
 import { colors, text } from '@/theme/tokens';
 
@@ -19,8 +18,6 @@ import { colors, text } from '@/theme/tokens';
  */
 export default function StoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const repos = useRepositories();
-  const toast = useToast();
   const [scale, nextScale] = useTextScale();
   const { data, setData } = useQuery(
     async (r) => {
@@ -30,28 +27,19 @@ export default function StoryScreen() {
     },
     [id],
   );
-  /** 하트 요청을 누른 순서대로 하나씩 보낸다. 연달아 눌러도 마지막 상태가 남는다 */
-  const heartQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const heart = useHeartToggle();
 
   if (!data) return <SafeAreaView style={styles.screen} />;
   const { couple, entry, photo } = data;
   const dayNo = entry ? dayCount(couple.startDate, entry.date) : undefined;
   const hearted = entry?.heartedBy.includes(couple.meId) ?? false;
-  // 하트는 화면을 먼저 바꾸고 저장한다. 실패하면 되돌리고 알린다
   const flipHeart = () =>
     setData((current) => {
       if (!current?.entry) return current;
       return { ...current, entry: { ...current.entry, heartedBy: toggleHeartedBy(current.entry.heartedBy, couple.meId) } };
     });
   const toggleHeart = () => {
-    if (!entry) return;
-    flipHeart();
-    heartQueue.current = heartQueue.current
-      .then(() => repos.diary.toggleHeart(entry.id, couple.meId))
-      .catch(() => {
-        flipHeart();
-        toast('하트를 남기지 못했어요');
-      });
+    if (entry) heart(entry.id, couple.meId, flipHeart);
   };
 
   return (
