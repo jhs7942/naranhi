@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { useRepositories } from '@/data/DataProvider';
 import type { Couple, DiaryEntry, Photo } from '@/data/types';
+import { isCaptionLocked } from '@/lib/caption';
 import { colors } from '@/theme/tokens';
 import { BottomPanel, PanelRow, PanelTextButton } from './BottomPanel';
 import { useToast } from './Toast';
@@ -19,8 +20,8 @@ export function EntryPhotoRemovalPanel({ entry, body, photos, couple, onClose, o
   const repos = useRepositories();
   const toast = useToast();
   const [saving, setSaving] = useState(false);
-  const partner = couple.members.find((m) => m.id !== couple.meId);
-  const deletable = photos.filter((p) => !(p.caption && partner && p.captionBy === partner.id));
+  // 저장소가 실제로 지울 수 있는 사진과 같은 규칙으로 고른다
+  const deletable = photos.filter((p) => !isCaptionLocked(p, couple.meId, couple.members));
   const protectedCount = photos.length - deletable.length;
   const close = () => {
     if (!saving) onClose();
