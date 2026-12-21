@@ -19,7 +19,7 @@ import { colors, text } from '@/theme/tokens';
 export default function StoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [scale, nextScale] = useTextScale();
-  const { data, setData } = useQuery(
+  const { data, setData, reload } = useQuery(
     async (r) => {
       const [couple, entries, photos] = await Promise.all([r.couple.getCouple(), r.diary.listEntries(), r.photos.listPhotos()]);
       const entry = entries.find((e) => e.id === id);
@@ -27,7 +27,7 @@ export default function StoryScreen() {
     },
     [id],
   );
-  const heart = useHeartToggle();
+  const heart = useHeartToggle(reload);
 
   if (!data) return <SafeAreaView style={styles.screen} />;
   const { couple, entry, photo } = data;

@@ -30,7 +30,7 @@ export default function RecordDetailScreen() {
   /** '기록 지우기'를 눌러 지울지 묻는 중인 글 */
   const [deletingEntry, setDeletingEntry] = useState<DiaryEntry | undefined>(undefined);
   const [deleting, setDeleting] = useState(false);
-  const toggleHeart = useHeartToggle();
+  const toggleHeart = useHeartToggle(reload);
 
   if (!data) return <SafeAreaView style={styles.screen} />;
   const { couple, photos } = data;
