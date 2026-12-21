@@ -82,7 +82,7 @@ export function MemoryPhoto({ photo, dayNo, area, fly }: { photo: Photo; dayNo?:
         style={[styles.abs, { left: box.left, top: box.top, width: box.width, height: box.height }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${dateLabel} 기록 보기`}
+          accessibilityLabel={`${dayNo === undefined ? '' : dayNo + '일째, '}${dateLabel} 기록 보기`}
           onPress={() => router.push({ pathname: '/record/[date]', params: { date: photo.takenOn } })}
           style={[styles.print, shadows.print]}>
           <Image source={require('@/assets/textures/paper.jpg')} style={StyleSheet.absoluteFill} contentFit="cover" />

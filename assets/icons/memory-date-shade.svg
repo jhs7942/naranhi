@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="140" viewBox="0 0 200 140" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="shade" cx="0" cy="0" r="1">
+      <stop stop-color="#191a18" stop-opacity=".52"/>
+      <stop offset=".35" stop-color="#191a18" stop-opacity=".42"/>
+      <stop offset=".55" stop-color="#191a18" stop-opacity=".28"/>
+      <stop offset=".8" stop-color="#191a18" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#191a18" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="200" height="140" fill="url(#shade)"/>
+</svg>

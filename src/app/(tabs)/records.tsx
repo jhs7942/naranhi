@@ -143,7 +143,7 @@ export default function RecordsScreen() {
         />
       ) : null}
 
-      {data && tab === 'wish' ? <Wishlist wishes={data.wishes} events={data.events} query={word} tab={wishTab} onChangeTab={setWishTab} onChanged={reload} /> : null}
+      {data && tab === 'wish' ? <Wishlist wishes={data.wishes} events={data.events} photos={data.photos} query={word} tab={wishTab} onChangeTab={setWishTab} onChanged={reload} /> : null}
 
       {tab === 'diary' && query === undefined ? <Fab icon="penWhite" label="기록 쓰기" onPress={() => router.push('/compose')} /> : null}
 

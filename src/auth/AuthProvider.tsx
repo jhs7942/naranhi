@@ -1,8 +1,11 @@
 import type { Session } from '@supabase/supabase-js';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { trackSignUpOnce } from '@/lib/analytics';
 import { cancelReminders } from '@/lib/reminders';
 import { supabase } from '@/lib/supabase';
 
@@ -27,6 +30,11 @@ interface AuthValue {
    * 대시보드의 사용자 지정 로그인(custom:naver)과 naver-userinfo 함수를 함께 쓴다
    */
   signInWithNaver(): Promise<void>;
+  /**
+   * 애플 계정으로 로그인한다 (아이폰 전용). 앱스토어 심사 규칙상 다른 소셜 로그인이 있으면 함께 있어야 한다.
+   * 아이폰 기본 로그인 창을 쓰고, 받은 신원 토큰을 Supabase에 넘긴다. 사용자가 창을 닫으면 아무 일도 하지 않는다
+   */
+  signInWithApple(): Promise<void>;
   /** 카카오 로그인 없이 시작한다. 서버에 임시 계정이 만들어져 동기화는 그대로 된다 */
   signInAsGuest(): Promise<void>;
   /** 이 기기에서만 로그아웃한다 */
@@ -47,13 +55,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      setSession(next);
+      // 막 가입한 계정이면 애널리틱스에 가입을 한 번 기록한다
+      if (event === 'SIGNED_IN' && next) trackSignUpOnce(next.user).catch(() => undefined);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
   const signInWithKakao = useCallback(() => signInWithProvider('kakao'), []);
   const signInWithGoogle = useCallback(() => signInWithProvider('google'), []);
   const signInWithNaver = useCallback(() => signInWithProvider(NAVER_PROVIDER), []);
+  const signInWithApple = useCallback(() => signInWithAppleNative(), []);
 
   const signInAsGuest = useCallback(async () => {
     if (!supabase) return;
@@ -79,10 +92,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithKakao,
       signInWithGoogle,
       signInWithNaver,
+      signInWithApple,
       signInAsGuest,
       signOut,
     };
-  }, [session, signInWithKakao, signInWithGoogle, signInWithNaver, signInAsGuest, signOut]);
+  }, [session, signInWithKakao, signInWithGoogle, signInWithNaver, signInWithApple, signInAsGuest, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -114,6 +128,38 @@ async function signInWithProvider(provider: 'kakao' | 'google' | typeof NAVER_PR
   if (!tokens) throw new Error(readError(result.url) ?? '로그인 정보를 받지 못했어요');
   const { error: sessionError } = await supabase.auth.setSession(tokens);
   if (sessionError) throw sessionError;
+}
+
+/**
+ * 아이폰 기본 '애플로 로그인' 창을 띄우고, 받은 신원 토큰으로 Supabase에 로그인한다.
+ * 다른 앱이 토큰을 가로채 재사용하지 못하게 일회용 값(nonce)을 쓴다:
+ * 애플에는 그 값의 SHA-256 해시를 보내고, Supabase에는 원래 값을 보내 서로 맞는지 확인하게 한다.
+ * 이름은 애플이 처음 로그인할 때 한 번만 주므로, 받으면 계정 정보에 저장해 둔다.
+ */
+async function signInWithAppleNative() {
+  if (!supabase) return;
+  const rawNonce = Crypto.randomUUID();
+  const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
+  let credential: AppleAuthentication.AppleAuthenticationCredential;
+  try {
+    credential = await AppleAuthentication.signInAsync({
+      requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
+      nonce: hashedNonce,
+    });
+  } catch (e) {
+    // 사용자가 창을 닫은 경우
+    if ((e as { code?: string }).code === 'ERR_REQUEST_CANCELED') return;
+    throw e;
+  }
+  if (!credential.identityToken) throw new Error('애플 로그인 정보를 받지 못했어요');
+  const { error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token: credential.identityToken, nonce: rawNonce });
+  if (error) throw error;
+  const name = credential.fullName;
+  if (name?.givenName || name?.familyName) {
+    // 한국식 이름 순서(성 이름)로 붙인다. 실패해도 로그인은 이미 됐으니 넘어간다
+    const fullName = [name.familyName, name.givenName].filter(Boolean).join(' ');
+    await supabase.auth.updateUser({ data: { full_name: fullName, given_name: name.givenName, family_name: name.familyName } }).catch(() => undefined);
+  }
 }
 
 /** 돌아온 주소의 ? 또는 # 뒤에서 실패 이유를 꺼낸다. 없으면 undefined */

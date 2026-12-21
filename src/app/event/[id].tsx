@@ -69,7 +69,7 @@ export default function EventScreen() {
 
         <View style={styles.row}>
           <Text style={text('regular', 12, 17, colors.gray)}>알림</Text>
-          <Text style={text('medium', 12, 17)}>{remindLabel(event.remindDaysBefore)}</Text>
+          <Text style={text('medium', 12, 17)}>{remindLabel(event)}</Text>
         </View>
         {event.memo ? (
           <View style={styles.memo}>

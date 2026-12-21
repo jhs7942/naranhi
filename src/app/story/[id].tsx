@@ -4,10 +4,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PanelButton } from '@/components/BottomPanel';
-import { useToast } from '@/components/Toast';
 import { Icon, IconButton } from '@/components/ui';
-import { useQuery, useRepositories } from '@/data/DataProvider';
+import { useQuery } from '@/data/DataProvider';
 import { ago, dayCount, fmt, today } from '@/lib/date';
+import { toggleHeartedBy } from '@/lib/heart';
+import { useHeartToggle } from '@/lib/useHeartToggle';
 import { useTextScale } from '@/lib/useTextScale';
 import { colors, text } from '@/theme/tokens';
 
@@ -17,10 +18,8 @@ import { colors, text } from '@/theme/tokens';
  */
 export default function StoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const repos = useRepositories();
-  const toast = useToast();
   const [scale, nextScale] = useTextScale();
-  const { data, reload } = useQuery(
+  const { data, setData, reload } = useQuery(
     async (r) => {
       const [couple, entries, photos] = await Promise.all([r.couple.getCouple(), r.diary.listEntries(), r.photos.listPhotos()]);
       const entry = entries.find((e) => e.id === id);
@@ -28,19 +27,19 @@ export default function StoryScreen() {
     },
     [id],
   );
+  const heart = useHeartToggle(reload);
 
   if (!data) return <SafeAreaView style={styles.screen} />;
   const { couple, entry, photo } = data;
   const dayNo = entry ? dayCount(couple.startDate, entry.date) : undefined;
   const hearted = entry?.heartedBy.includes(couple.meId) ?? false;
-  const toggleHeart = async () => {
-    if (!entry) return;
-    try {
-      await repos.diary.toggleHeart(entry.id, couple.meId);
-      reload();
-    } catch {
-      toast('하트를 남기지 못했어요');
-    }
+  const flipHeart = () =>
+    setData((current) => {
+      if (!current?.entry) return current;
+      return { ...current, entry: { ...current.entry, heartedBy: toggleHeartedBy(current.entry.heartedBy, couple.meId) } };
+    });
+  const toggleHeart = () => {
+    if (entry) heart(entry.id, couple.meId, flipHeart);
   };
 
   return (
