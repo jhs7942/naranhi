@@ -11,7 +11,7 @@ import { Icon } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { DateKey, ScheduleColor, ScheduleEvent, WishItem } from '@/data/types';
 import { addDays, diffDays, fmt, parse, today, toKey } from '@/lib/date';
-import { eventReminder, remindAt, remindLabel } from '@/lib/news';
+import { eventReminder, remindAt } from '@/lib/news';
 import { kindOfColor, MEET_COLOR } from '@/lib/schedule';
 import { requestNotifyPermission, syncReminders } from '@/lib/reminders';
 import { colors, text } from '@/theme/tokens';

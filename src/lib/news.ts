@@ -1,6 +1,6 @@
 import type { Repositories } from '@/data/repositories';
 import type { Couple, DateKey, DiaryEntry, NewsRead, Notice, NotifySettings, ScheduleEvent } from '@/data/types';
-import { addDays, dayCount, diffDays, fmt, parse, today, toKey } from './date';
+import { addDays, dayCount, diffDays, fmt, parse, toKey } from './date';
 import { withParticle } from './korean';
 
 /** 기념일과 이전 버전에서 설정한 알림의 기본 시각 */

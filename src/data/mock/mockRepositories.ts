@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { applyEntryEdit, type PhotoRepository, type Repositories, type ScheduleRepository, type SettingsStore, type WishlistRepository } from '../repositories';
-import { TEXT_SCALES, type AlbumTheme, type DiaryEntry, type MemberId, type NewDiaryEntry, type NewScheduleEvent, type NotifySettings, type Photo, type ScheduleEvent, type WishItem } from '../types';
+import { TEXT_SCALES, type AlbumTheme, type DiaryEntry, type MemberId, type NewDiaryEntry, type NotifySettings, type Photo, type ScheduleEvent, type WishItem } from '../types';
 import { isCaptionLocked } from '@/lib/caption';
 import { byDate, kindOfColor } from '@/lib/schedule';
 
