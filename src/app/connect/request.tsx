@@ -6,6 +6,7 @@ import { ConnectLayout, OutlineButton, PrimaryButton } from '@/components/connec
 import { useRepositories } from '@/data/DataProvider';
 import type { InvitePreview } from '@/data/types';
 import { backOr, CHECK_FAILED, inviteMessage, resetTo } from '@/lib/connectFlow';
+import { track } from '@/lib/analytics';
 import { parse } from '@/lib/date';
 import { withParticle } from '@/lib/korean';
 import { colors, text } from '@/theme/tokens';
@@ -37,7 +38,11 @@ export default function RequestScreen() {
     setProblem(undefined);
     try {
       const status = await repos.couple.redeemInvite(code);
-      if (status === 'connected') return resetTo('/connect/done');
+      if (status === 'connected') {
+        // 애널리틱스: 초대 수락 (누구와 연결됐는지는 보내지 않는다)
+        track({ name: 'invite_accept' });
+        return resetTo('/connect/done');
+      }
       setProblem(inviteMessage(status));
     } catch {
       setProblem('연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.');

@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomPanel, PanelButton, PanelTextButton } from '@/components/BottomPanel';
+import { EntryPhotoRemovalPanel } from '@/components/EntryPhotoRemovalPanel';
 import { useToast } from '@/components/Toast';
 import { Icon, IconButton } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
@@ -51,21 +52,9 @@ export default function RecordDetailScreen() {
           ),
         },
     );
-  /** 편집 모드에서 저장. 글이 바뀌었으면 고치고, 뺀 사진은 사진첩에서도 지운다 */
-  const saveEdit = async (entry: DiaryEntry, body: string, removedPhotoIds: string[]) => {
-    try {
-      if (body !== entry.body) await repos.diary.updateEntry(entry.id, body);
-    } catch {
-      toast('저장하지 못했어요. 다시 시도해 주세요.');
-      return false;
-    }
-    // 사진은 한 장씩 지운다. 상대가 글귀를 쓴 사진처럼 못 지우는 사진이 있어도 나머지는 지운다
-    const results = await Promise.allSettled(removedPhotoIds.map((id) => repos.photos.deletePhoto(id)));
-    const failed = results.filter((result) => result.status === 'rejected').length;
-    if (failed > 0) toast(`사진 ${failed}장은 빼지 못했어요. 상대가 글귀를 쓴 사진은 뺄 수 없어요.`);
+  const finishEdit = () => {
     setEditingId(undefined);
     reload();
-    return true;
   };
   const remove = async () => {
     if (!deletingEntry) return;
@@ -107,10 +96,11 @@ export default function RecordDetailScreen() {
             <EditArticle
               key={e.id}
               entry={e}
+              couple={couple}
               photos={entryPhotos}
               first={i === 0}
               onCancel={() => setEditingId(undefined)}
-              onSave={(body, removed) => saveEdit(e, body, removed)}
+              onSaved={finishEdit}
               onDelete={() => setDeletingEntry(e)}
             />
           ) : (
@@ -191,7 +181,7 @@ function Article({
         <View style={{ flex: 1 }} />
         {mine ? <IconButton icon="pencil" size={18} box={36} label="기록 편집" onPress={onEdit} /> : null}
       </View>
-      {photos.length > 0 ? <ArticlePhotos photos={photos} /> : null}
+      {photos.length > 0 ? <ArticlePhotos photos={photos} entryId={entry.id} /> : null}
       {entry.body ? <Text style={[text('batang', 17, 31.5), styles.body, photos.length === 0 && { paddingTop: 0 }]}>{entry.body}</Text> : null}
       <View style={styles.reactions}>
         {mine ? (
@@ -214,24 +204,29 @@ function Article({
 
 /**
  * 내 글 편집 모드. 글을 고치고, 붙은 사진을 빼고, 기록을 지울 수 있다.
- * 뺀 사진은 저장할 때 사진첩에서도 지워진다. 저장 전에는 되돌릴 수 있다.
+ * 저장할 때 뺀 사진을 사진첩에 남길지 고른다.
  */
 function EditArticle({
   entry,
+  couple,
   photos,
   first,
   onCancel,
-  onSave,
+  onSaved,
   onDelete,
 }: {
   entry: DiaryEntry;
+  couple: Couple;
   photos: Photo[];
   first: boolean;
   onCancel: () => void;
-  onSave: (body: string, removedPhotoIds: string[]) => Promise<boolean>;
+  onSaved: () => void;
   onDelete: () => void;
 }) {
+  const repos = useRepositories();
+  const toast = useToast();
   const [body, setBody] = useState(entry.body);
+  const [confirming, setConfirming] = useState(false);
   const [removed, setRemoved] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const kept = photos.filter((p) => !removed.includes(p.id));
@@ -243,9 +238,18 @@ function EditArticle({
   const toggle = (id: string) => setRemoved((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
   const save = async () => {
     if (!changed || empty || saving) return;
+    if (removed.length) {
+      setConfirming(true);
+      return;
+    }
     setSaving(true);
-    const done = await onSave(trimmed, removed);
-    if (!done) setSaving(false);
+    try {
+      await repos.diary.updateEntry(entry.id, trimmed);
+      onSaved();
+    } catch {
+      setSaving(false);
+      toast('저장하지 못했어요. 다시 시도해 주세요.');
+    }
   };
 
   return (
@@ -283,7 +287,7 @@ function EditArticle({
         </View>
       ) : null}
       {removed.length > 0 ? (
-        <Text style={text('regular', 12, 18, colors.gray, { paddingHorizontal: 22, paddingTop: 8 })}>뺀 사진은 저장하면 사진첩에서도 지워져요.</Text>
+        <Text style={text('regular', 12, 18, colors.gray, { paddingHorizontal: 22, paddingTop: 8 })}>저장할 때 사진첩에 남길지 선택할 수 있어요.</Text>
       ) : null}
 
       <TextInput
@@ -303,19 +307,29 @@ function EditArticle({
         <Icon name="trashRed" size={16} />
         <Text style={text('medium', 14, 20, colors.danger)}>기록 지우기</Text>
       </Pressable>
+      {confirming ? (
+        <EntryPhotoRemovalPanel
+          entry={entry}
+          couple={couple}
+          body={trimmed}
+          photos={photos.filter((p) => removed.includes(p.id))}
+          onClose={() => setConfirming(false)}
+          onSaved={onSaved}
+        />
+      ) : null}
     </View>
   );
 }
 
 /** 옆으로 넘겨 보는 사진. 누르면 크게 본다 */
-function ArticlePhotos({ photos }: { photos: Photo[] }) {
+function ArticlePhotos({ photos, entryId }: { photos: Photo[]; entryId: string }) {
   const { width } = useWindowDimensions();
   const [index, setIndex] = useState(0);
   return (
     <View>
       <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32} onScroll={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}>
         {photos.map((p) => (
-          <Pressable key={p.id} accessibilityRole="button" accessibilityLabel="사진 크게 보기" onPress={() => router.push({ pathname: '/photo/[id]', params: { id: p.id } })} style={[styles.photo, { width }]}>
+          <Pressable key={p.id} accessibilityRole="button" accessibilityLabel="사진 크게 보기" onPress={() => router.push({ pathname: '/photo/[id]', params: { id: p.id, entryId } })} style={[styles.photo, { width }]}>
             <Image source={p.source} style={StyleSheet.absoluteFill} contentFit="cover" />
           </Pressable>
         ))}

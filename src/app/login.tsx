@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/AuthProvider';
@@ -30,7 +31,13 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const toast = useToast();
-  const { status, signInAsGuest, signInWithKakao, signInWithGoogle, signInWithNaver } = useAuth();
+  const { status, signInAsGuest, signInWithKakao, signInWithGoogle, signInWithNaver, signInWithApple } = useAuth();
+  // 애플 로그인은 아이폰에서만 보인다 (안드로이드·웹은 애플 기본 로그인 창이 없다)
+  const [appleReady, setAppleReady] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    AppleAuthentication.isAvailableAsync().then(setAppleReady).catch(() => undefined);
+  }, []);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
 
@@ -107,6 +114,12 @@ export default function LoginScreen() {
         <SnsButton label="Google" background={colors.white} border disabled={busy} onPress={() => startWith(signInWithGoogle, '구글')}>
           <Icon name="google" size={25} />
         </SnsButton>
+        {appleReady ? (
+          <SnsButton label="Apple" background={colors.ink} disabled={busy} onPress={() => startWith(signInWithApple, '애플')}>
+            {/* 애플 로고 글자(U+F8FF)는 애플 기기에서만 그려진다. 이 버튼도 아이폰에서만 보인다 */}
+            <Text style={styles.appleLogo}>{'\uF8FF'}</Text>
+          </SnsButton>
+        ) : null}
       </View>
       {__DEV__ ? (
         // 출시한 앱에는 보이지 않는다
@@ -156,4 +169,5 @@ const styles = StyleSheet.create({
   kakao: { width: 30, height: 26 },
   talk: { position: 'absolute', left: 4.7, top: 7, fontFamily: 'NotoSansKR_700Bold', fontSize: 8, lineHeight: 9.4, letterSpacing: 0.2, color: KAKAO_YELLOW },
   guest: { alignSelf: 'center', paddingTop: 12 },
+  appleLogo: { fontSize: 26, lineHeight: 30, color: colors.white, marginTop: -3 },
 });

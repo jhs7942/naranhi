@@ -7,14 +7,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConfirmPanel } from '@/components/ConfirmPanel';
 import { FourCutPhoto } from '@/components/FourCut';
 import { NOT_READY, useToast } from '@/components/Toast';
-import { Fab, HeaderBar, Icon, IconButton, TitleTabs } from '@/components/ui';
+import { Fab, HeaderBar, Icon, TitleTabs } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import { isCaptionLocked } from '@/lib/caption';
 import type { AlbumTheme, Photo } from '@/data/types';
 import { fmt, monthKey, today } from '@/lib/date';
 import { withParticle } from '@/lib/korean';
 import { fourCutLayoutOf, pickPhotos } from '@/lib/photoFile';
-import { colors, shadows, text } from '@/theme/tokens';
+import { colors, layout, shadows, text } from '@/theme/tokens';
 
 /** 한 번에 올릴 수 있는 장수 */
 const MAX_UPLOAD = 20;
@@ -38,6 +38,7 @@ export default function AlbumScreen() {
   const [tab, setTab] = useState<Tab>('photo');
   const [theme, setTheme] = useState<AlbumTheme | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const toast = useToast();
   const { data, reload } = useQuery(async (r) => {
     const [photos, couple, fourCutCandidates] = await Promise.all([r.photos.listPhotos(), r.couple.getCouple(), r.photos.countFourCutCandidates()]);
@@ -50,7 +51,9 @@ export default function AlbumScreen() {
   const [picked, setPicked] = useState<ReadonlySet<string> | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const pickedPhotos = photos?.filter((p) => picked?.has(p.id)) ?? [];
+  const tabPhotos = useMemo(() => photos?.filter((p) => p.kind === tab) ?? [], [photos, tab]);
+  const visiblePhotos = useMemo(() => favoritesOnly ? tabPhotos.filter((p) => p.favorite) : tabPhotos, [tabPhotos, favoritesOnly]);
+  const pickedPhotos = picked ? visiblePhotos.filter((p) => picked.has(p.id)) : [];
   const partner = data?.couple.members.find((m) => m.id !== data.couple.meId);
   // 상대가 글귀를 쓴 사진은 지울 수 없다
   const removable = data ? pickedPhotos.filter((p) => !isCaptionLocked(p, data.couple.meId, data.couple.members)) : [];
@@ -58,7 +61,7 @@ export default function AlbumScreen() {
 
   const pressPhoto = (photo: Photo) => {
     if (!picked) {
-      router.push({ pathname: '/photo/[id]', params: { id: photo.id } });
+      router.push({ pathname: '/photo/[id]', params: { id: photo.id, ...(favoritesOnly ? { favorites: '1' } : {}) } });
       return;
     }
     const next = new Set(picked);
@@ -67,6 +70,7 @@ export default function AlbumScreen() {
   };
   const changeTab = (next: Tab) => {
     setTab(next);
+    setMenuOpen(false);
     // 다른 탭의 사진이 함께 골라져 있지 않게 비운다
     if (picked) setPicked(new Set());
   };
@@ -118,8 +122,10 @@ export default function AlbumScreen() {
     repos.settings.setAlbumTheme(t);
   };
 
-  const plain = useMemo(() => photos?.filter((p) => p.kind === 'photo') ?? [], [photos]);
-  const fourCuts = useMemo(() => photos?.filter((p) => p.kind === 'fourcut') ?? [], [photos]);
+  const toggleFavorites = () => {
+    setFavoritesOnly((value) => !value);
+    if (picked) setPicked(new Set());
+  };
   const tinted = tab === 'fourcut' || theme === 'polaroid';
 
   return (
@@ -127,30 +133,52 @@ export default function AlbumScreen() {
       <HeaderBar>
         <TitleTabs tabs={TABS} value={tab} onChange={changeTab} inactiveOpacity={tab === 'photo' && theme === 'grid' ? 0.5 : 1} />
         <View style={styles.row}>
-          <IconButton icon="filter" label="골라 보기" onPress={() => setMenuOpen((v) => !v)} />
-          <Pressable accessibilityRole="button" onPress={() => setPicked(picked ? undefined : new Set())} style={styles.textButton}>
-            <Text style={text('regular', 16, 22.4)}>{picked ? '취소' : '선택'}</Text>
+          {tab === 'photo' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="사진첩 테마"
+              onPress={() => setMenuOpen((v) => !v)}
+              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+              <Icon name="filter" size={24} />
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={tab === 'photo' ? '별표한 사진만 보기' : '별표한 네컷만 보기'}
+            accessibilityState={{ selected: favoritesOnly }}
+            onPress={toggleFavorites}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+            <Icon name={favoritesOnly ? 'starBadge' : 'starOutline'} size={24} tint={colors.ink} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={picked ? '선택 취소' : '사진 여러 장 선택'}
+            onPress={() => setPicked(picked ? undefined : new Set())}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+            <Icon name={picked ? 'x' : 'selectPhotos'} size={picked ? 30 : 24} tint={colors.ink} />
           </Pressable>
         </View>
       </HeaderBar>
 
       <View style={[styles.body, tinted && { backgroundColor: colors.albumBg }]}>
         <PickContext value={{ picked, onPress: pressPhoto }}>
-          {!photos || !theme ? null : (tab === 'fourcut' ? fourCuts : plain).length === 0 ? (
-            <Text style={text('regular', 14, 23, colors.gray, { textAlign: 'center', paddingTop: 160 })}>{tab === 'fourcut' ? '아직 올린 네컷이 없어요' : '아직 올린 사진이 없어요'}</Text>
+          {!photos || (tab === 'photo' && !theme) ? null : visiblePhotos.length === 0 ? (
+            <Text style={text('regular', 14, 23, colors.gray, { textAlign: 'center', paddingTop: 160 })}>
+              {favoritesOnly ? '아직 별표한 ' : '아직 올린 '}{tab === 'fourcut' ? '네컷이' : '사진이'} 없어요
+            </Text>
           ) : tab === 'fourcut' ? (
-            <FourCutMasonry items={fourCuts} candidates={data?.fourCutCandidates ?? 0} />
+            <FourCutMasonry items={visiblePhotos} all={tabPhotos} favoritesOnly={favoritesOnly} candidates={data?.fourCutCandidates ?? 0} />
           ) : theme === 'polaroid' ? (
-            <PolaroidAlbum photos={plain} />
+            <PolaroidAlbum photos={visiblePhotos} />
           ) : theme === 'film' ? (
-            <FilmAlbum photos={plain} />
+            <FilmAlbum photos={visiblePhotos} />
           ) : (
-            <GridAlbum photos={plain} />
+            <GridAlbum photos={visiblePhotos} />
           )}
         </PickContext>
       </View>
 
-      {menuOpen ? (
+      {tab === 'photo' && menuOpen ? (
         <>
           <Pressable accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
           {/* 테마 선택 메뉴: 피그마에 디자인이 없어 최소 스타일 */}
@@ -167,18 +195,21 @@ export default function AlbumScreen() {
       ) : null}
 
       {picked ? (
-        // 고르기 모드의 아래 줄은 피그마에 없어 위시리스트 편집 줄과 같은 모양으로 맞췄다
         <View style={styles.pickBar}>
-          <Text style={text('medium', 14, 20, colors.text2, { flex: 1 })}>{picked.size > 0 ? `${picked.size}장 골랐어요` : '사진을 골라주세요'}</Text>
+          <Text accessibilityLiveRegion="polite" style={text('medium', 14, 20, pickedPhotos.length ? colors.ink : colors.gray, { flex: 1 })}>
+            {pickedPhotos.length ? `${pickedPhotos.length}장 선택` : '사진을 골라주세요'}
+          </Text>
           <PickAction
+            icon={allStarred ? 'starBadge' : 'starOutline'}
             label={allStarred ? '별표 빼기' : '별표'}
-            disabled={picked.size === 0 || busy}
+            disabled={pickedPhotos.length === 0 || busy}
             onPress={() => runPicked(pickedPhotos, (p) => repos.photos.setFavorite(p.id, !allStarred), allStarred ? '별표를 뺐어요' : '별표를 달았어요')}
           />
+          <View style={styles.pickDivider} />
           <PickAction
+            icon="trashRed"
             label="삭제"
-            danger
-            disabled={picked.size === 0 || busy}
+            disabled={pickedPhotos.length === 0 || busy}
             onPress={() => (removable.length > 0 ? setConfirming(true) : toast('상대가 한 줄을 남긴 사진은 지울 수 없어요'))}
           />
         </View>
@@ -202,15 +233,22 @@ export default function AlbumScreen() {
   );
 }
 
-function PickAction({ label, danger, disabled, onPress }: { label: string; danger?: boolean; disabled: boolean; onPress: () => void }) {
+function PickAction({ icon, label, disabled, onPress }: {
+  icon: 'starOutline' | 'starBadge' | 'trashRed';
+  label: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const tint = disabled ? colors.hint : icon === 'trashRed' ? colors.danger : colors.ink;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.pickButton, { backgroundColor: danger ? colors.redSoft : colors.albumBg }, disabled && { opacity: 0.5 }]}>
-      <Text style={text('bold', 14, 20, danger ? colors.red : colors.ink)}>{label}</Text>
+      style={({ pressed }) => [styles.pickButton, pressed && styles.pressed]}>
+      <Icon name={icon} size={20} tint={tint} />
+      <Text style={text('medium', 14, 20, tint)}>{label}</Text>
     </Pressable>
   );
 }
@@ -309,15 +347,10 @@ function PolaroidAlbum({ photos }: { photos: Photo[] }) {
                 <View style={{ width: photoW, height: photoW, backgroundColor: colors.photoBg }}>
                   <Image source={p.source} style={StyleSheet.absoluteFill} contentFit="cover" />
                   {/* 위시리스트를 이루며 찍은 사진 (128:346) */}
-                  {p.wishId ? (
-                    <View style={styles.wishBadge}>
-                      <Icon name="checkBadge" size={10} />
-                      <Text style={text('bold', 10, 14, colors.white)}>위시</Text>
-                    </View>
-                  ) : null}
+                  {p.wishId ? <Icon name="wand" size={20} style={styles.wishBadge} /> : null}
                 </View>
                 <View style={styles.polaroidFoot}>
-                  <Text numberOfLines={1} style={[text('pen', 16, 16, colors.handInk), { flexShrink: 1 }]}>
+                  <Text style={text('pen', (p.caption?.length ?? 0) > 8 ? 14 : 16, 17, colors.handInk, { flex: 1 })}>
                     {fmt.dotMonthDay(p.takenOn)}
                     {p.caption ? ` ${p.caption}` : ''}
                   </Text>
@@ -407,16 +440,18 @@ function FilmAlbum({ photos }: { photos: Photo[] }) {
 }
 
 /* ---------- 네컷 메이슨리 (77:2) ---------- */
-const FOURCUT_RATIO: Record<string, number> = { strip: 3, grid: 1.5, tall: 2.4, wide: 129 / 358 };
+function fourCutHeight(photo: Photo, width: number) {
+  return width * (photo.height / photo.width);
+}
 
-function FourCutMasonry({ items, candidates }: { items: Photo[]; candidates: number }) {
+function FourCutMasonry({ items, all, favoritesOnly, candidates }: { items: Photo[]; all: Photo[]; favoritesOnly: boolean; candidates: number }) {
   const toast = useToast();
   const { width } = useWindowDimensions();
   const colW = (width - 32 - 28) / 3;
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 96 }}>
-      {/* 보관함에서 네컷을 찾아 주는 기능. 찾은 사진이 있을 때만 보여 준다 */}
-      {candidates === 0 ? null : (
+      {/* 보관함에서 네컷을 찾아 주는 기능. 찾은 사진이 있을 때만, 즐겨찾기만 볼 때는 숨긴다 */}
+      {candidates === 0 || favoritesOnly ? null : (
         <View style={{ paddingTop: 10, paddingHorizontal: 16 }}>
           <Pressable accessibilityRole="button" onPress={() => toast(NOT_READY)} style={styles.banner}>
             <Text style={[text('bold', 13, 18.2), { flex: 1 }]}>보관함에서 네컷으로 보이는 사진 {candidates}장을 찾았어요</Text>
@@ -433,14 +468,14 @@ function FourCutMasonry({ items, candidates }: { items: Photo[]; candidates: num
         for (const p of rest) {
           const i = heights.indexOf(Math.min(...heights));
           cols[i].push(p);
-          heights[i] += colW * FOURCUT_RATIO[p.fourCutLayout ?? 'grid'] + 35;
+          heights[i] += fourCutHeight(p, colW) + 35;
         }
         return (
           <View key={month.key}>
             <CountHeader title={monthTitle(month.key)} count={month.items.length} />
             {wide.map((p) => (
               <PhotoButton key={p.id} photo={p} style={{ marginHorizontal: 16, marginBottom: 14, gap: 5 }}>
-                <FourCutPhoto photo={p} all={items} width={width - 32} height={(width - 32) * FOURCUT_RATIO.wide} style={shadows.fourCut} />
+                <FourCutPhoto photo={p} all={all} width={width - 32} height={fourCutHeight(p, width - 32)} style={shadows.fourCut} />
                 <Caption photo={p} />
               </PhotoButton>
             ))}
@@ -451,9 +486,9 @@ function FourCutMasonry({ items, candidates }: { items: Photo[]; candidates: num
                     <PhotoButton key={p.id} photo={p} style={{ gap: 5 }}>
                       <FourCutPhoto
                         photo={p}
-                        all={items}
+                        all={all}
                         width={colW}
-                        height={colW * FOURCUT_RATIO[p.fourCutLayout ?? 'grid']}
+                        height={fourCutHeight(p, colW)}
                         style={shadows.fourCut}
                       />
                       <Caption photo={p} />
@@ -479,12 +514,18 @@ function Caption({ photo }: { photo: Photo }) {
 }
 
 const styles = StyleSheet.create({
-  pickBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 20, paddingRight: 16, paddingVertical: 7, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.white },
-  pickButton: { height: 44, paddingHorizontal: 18, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  pickBar: {
+    flexDirection: 'row', alignItems: 'center', paddingVertical: 7,
+    paddingLeft: layout.screenPadding, paddingRight: layout.screenPadding - 12,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.white,
+  },
+  pickButton: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, paddingHorizontal: 12, borderRadius: 12 },
+  pickDivider: { width: 1, height: 16, backgroundColor: colors.border },
   pickMark: { position: 'absolute', right: 6, top: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.white, backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
   screen: { flex: 1, backgroundColor: colors.white },
-  row: { flexDirection: 'row', alignItems: 'center' },
-  textButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingRight: 5 },
+  iconButton: { width: 34, height: 44, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  pressed: { backgroundColor: colors.surface },
   body: { flex: 1, backgroundColor: colors.white },
   menu: { position: 'absolute', top: 100, right: 16, width: 180, backgroundColor: colors.white, borderRadius: 14, paddingVertical: 8 },
   menuItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 44, paddingHorizontal: 14 },
@@ -496,8 +537,8 @@ const styles = StyleSheet.create({
   countHeader: { height: 51, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 12 },
   polaroidGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 13, paddingHorizontal: 16 },
   polaroid: { backgroundColor: colors.white, borderRadius: 3, padding: 7, paddingBottom: 0 },
-  wishBadge: { position: 'absolute', left: 5, top: 5, flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: 5, paddingRight: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: 'rgba(25,26,24,0.72)' },
-  polaroidFoot: { height: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
+  wishBadge: { position: 'absolute', left: 4, top: 4 },
+  polaroidFoot: { minHeight: 30, flexDirection: 'row', alignItems: 'flex-start', gap: 2, paddingHorizontal: 2, paddingVertical: 6 },
   filmMonth: { height: 52, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 2 },
   filmDay: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 12, paddingBottom: 8, paddingHorizontal: 20 },
   filmStrip: { marginHorizontal: 12, marginBottom: 8, backgroundColor: colors.film.strip, borderRadius: 3, paddingVertical: 6, paddingHorizontal: 8 },

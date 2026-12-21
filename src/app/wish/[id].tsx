@@ -2,16 +2,17 @@ import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/connect/ConnectLayout';
 import { useToast } from '@/components/Toast';
 import { Icon, ScreenHeader } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
-import type { Couple, Photo, ScheduleEvent, WishItem } from '@/data/types';
-import { diffDays, fmt, toKey, today } from '@/lib/date';
+import type { Couple, DiaryEntry, Photo, ScheduleEvent, WishItem } from '@/data/types';
+import { diffDays, fmt, today, toKey } from '@/lib/date';
 import { withParticle } from '@/lib/korean';
+import { completedWishDate } from '@/lib/wish';
 import { colors, text } from '@/theme/tokens';
 
 /** 위시리스트 3 · 목표 상세, 위시리스트 4 · 이룬 뒤 */
@@ -19,12 +20,16 @@ export default function WishScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, reload } = useQuery(async (r) => {
     const [couple, wishes, events, photos] = await Promise.all([r.couple.getCouple(), r.wishlist.listItems(), r.schedule.listEvents(), r.photos.listPhotos()]);
-    return { couple, wish: wishes.find((w) => w.id === id), event: events.find((e) => e.wishId === id), photo: photos.find((p) => p.wishId === id) };
+    const wish = wishes.find((w) => w.id === id);
+    const linked = photos.filter((p) => p.wishId === id);
+    const ids = new Set(linked.map((p) => p.id));
+    const entries = wish?.done && ids.size ? (await r.diary.listEntries()).filter((e) => e.photoIds.some((pid) => ids.has(pid))) : [];
+    return { couple, wish, event: events.find((e) => e.wishId === id), photos: linked, entries };
   }, [id]);
   useFocusEffect(useCallback(() => reload(), [reload]));
 
   if (!data) return <SafeAreaView style={styles.screen} />;
-  const { couple, wish, event, photo } = data;
+  const { couple, wish, event, photos, entries } = data;
   if (!wish) {
     return (
       <SafeAreaView style={styles.screen}>
@@ -33,7 +38,7 @@ export default function WishScreen() {
       </SafeAreaView>
     );
   }
-  return wish.done ? <DoneWish wish={wish} event={event} photo={photo} /> : <GoalDetail wish={wish} event={event} couple={couple} onChanged={reload} />;
+  return wish.done ? <DoneWish wish={wish} event={event} photos={photos} entries={entries} /> : <GoalDetail wish={wish} event={event} couple={couple} onChanged={reload} />;
 }
 
 function GoalDetail({ wish, event, couple, onChanged }: { wish: WishItem; event?: ScheduleEvent; couple: Couple; onChanged: () => void }) {
@@ -150,12 +155,12 @@ function openLink(url: string | undefined, toast: (message: string) => void) {
   Linking.openURL(target).catch(() => toast('링크를 열지 못했어요'));
 }
 
-function DoneWish({ wish, event, photo }: { wish: WishItem; event?: ScheduleEvent; photo?: Photo }) {
+function DoneWish({ wish, event, photos, entries }: { wish: WishItem; event?: ScheduleEvent; photos: Photo[]; entries: DiaryEntry[] }) {
   const repos = useRepositories();
   const toast = useToast();
-  // 사진이 있으면 사진 찍은 날, 없으면 약속 날, 그것도 없으면 완료한 날
-  const pastEvent = event && event.date <= today() ? event.date : undefined;
-  const date = photo?.takenOn ?? pastEvent ?? (wish.doneAt ? toKey(new Date(wish.doneAt)) : undefined);
+  const { width } = useWindowDimensions();
+  const date = completedWishDate(wish, today(), photos[0], event);
+  const [index, setIndex] = useState(0);
   const undo = async () => {
     try {
       await repos.wishlist.toggleItem(wish.id);
@@ -173,13 +178,49 @@ function DoneWish({ wish, event, photo }: { wish: WishItem; event?: ScheduleEven
         </View>
         <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8, textAlign: 'center', paddingTop: 18 })}>우리, 이거 해냈네</Text>
         <Text style={text('regular', 13, 20, colors.gray, { textAlign: 'center', paddingTop: 6, paddingHorizontal: 24 })}>{wish.title}</Text>
-        {photo ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="사진 크게 보기" onPress={() => router.push({ pathname: '/photo/[id]', params: { id: photo.id } })} style={styles.photo}>
-            <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" />
-          </Pressable>
+        {date ? <Text style={text('regular', 12, 17, colors.gray, { paddingTop: 6 })}>{fmt.fullDay(date)}</Text> : null}
+        {photos.length ? (
+          <View style={{ width, marginTop: 24 }}>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}>
+              {photos.map((photo, i) => (
+                <Pressable
+                  key={photo.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${i + 1}번째 사진 크게 보기`}
+                  onPress={() => router.push({ pathname: '/photo/[id]', params: { id: photo.id, wishId: wish.id } })}
+                  style={[styles.photo, { width: width - 28 }]}>
+                  <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit={photo.kind === 'fourcut' ? 'contain' : 'cover'} />
+                </Pressable>
+              ))}
+            </ScrollView>
+            {photos.length > 1 ? (
+              <Text style={text('regular', 12, 17, colors.gray, { textAlign: 'center', paddingTop: 8 })}>
+                {Math.min(index + 1, photos.length)} / {photos.length}
+              </Text>
+            ) : null}
+          </View>
         ) : null}
-        {date ? <Text style={text('regular', 10, 14, colors.gray, { paddingTop: 12 })}>{fmt.longDay(date)}</Text> : null}
-        <Text style={text('regular', 13, 20, colors.text2, { paddingTop: 22 })}>다녀온 얘기도 남겨둘까요?</Text>
+        {entries.length ? (
+          <View style={{ alignSelf: 'stretch', paddingHorizontal: 24, paddingTop: 12 }}>
+            {entries.map((entry) => (
+              <Pressable
+                key={entry.id}
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: '/record/[date]', params: { date: entry.date } })}
+                style={styles.diary}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={text('regular', 12, 17, colors.gray)}>{fmt.longDay(entry.date)} 일기</Text>
+                  {entry.body ? <Text numberOfLines={2} style={text('batang', 15, 22)}>{entry.body}</Text> : null}
+                </View>
+                <Icon name="chevronRight16" size={16} />
+              </Pressable>
+            ))}
+          </View>
+        ) : <Text style={text('regular', 13, 20, colors.text2, { paddingTop: 22 })}>다녀온 얘기도 남겨둘까요?</Text>}
       </ScrollView>
       <View style={styles.footer}>
         <PrimaryButton label="사진과 이야기 남기기" onPress={() => router.push({ pathname: '/compose', params: { wishId: wish.id, ...(date ? { date } : null) } })} />
@@ -205,5 +246,6 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 12 },
   textButton: { height: 44, alignItems: 'center', justifyContent: 'center' },
   badge: { width: 76, height: 76, borderRadius: 38, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  photo: { alignSelf: 'stretch', height: 256, marginTop: 24, marginHorizontal: 14, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  photo: { height: 256, marginHorizontal: 14, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  diary: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
 });

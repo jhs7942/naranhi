@@ -45,8 +45,9 @@ export function syncReminders(repos: Repositories): Promise<void> {
     if (!(await Notifications.getPermissionsAsync()).granted) return;
     const [couple, events, notify] = await Promise.all([repos.couple.getCouple(), repos.schedule.listEvents(), repos.settings.getNotify()]);
     const list = remindersBetween(couple, events, notify, today(), AHEAD_DAYS)
-      .filter((r) => remindAt(r.on).getTime() > Date.now())
-      .sort((a, b) => a.on.localeCompare(b.on))
+      .map((r) => ({ ...r, triggerAt: remindAt(r.on, r.at) }))
+      .filter((r) => r.triggerAt.getTime() > Date.now())
+      .sort((a, b) => a.triggerAt.getTime() - b.triggerAt.getTime())
       .slice(0, MAX_SCHEDULED);
     const next = JSON.stringify(list);
     if (next === scheduled) return;
@@ -56,7 +57,7 @@ export function syncReminders(repos: Repositories): Promise<void> {
       await Notifications.scheduleNotificationAsync({
         identifier: r.id,
         content: { title: r.title, body: r.body, data: { url: r.url } },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: remindAt(r.on), channelId: CHANNEL },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: r.triggerAt, channelId: CHANNEL },
       });
     }
     scheduled = next;
