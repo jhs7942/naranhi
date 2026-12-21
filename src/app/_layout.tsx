@@ -90,6 +90,8 @@ function RootStack() {
         {/* 이용약관·개인정보 처리방침은 로그인 전에도 볼 수 있어야 한다 */}
         <Stack.Screen name="terms" />
         <Stack.Screen name="privacy" />
+        {/* Meta(Threads·Instagram) 토큰 발급 때 승인 코드를 받아 보여 주는 웹 주소. 운영자만 쓴다 */}
+        <Stack.Screen name="meta-callback" />
         <Stack.Protected guard={needsLogin || status === 'mock'}>
           <Stack.Screen name="login" />
         </Stack.Protected>
