@@ -7,6 +7,7 @@ import { Icon } from '@/components/ui';
 import type { Photo } from '@/data/types';
 import { fmt } from '@/lib/date';
 import { colors, shadows, text } from '@/theme/tokens';
+import { FOOTER_HEIGHT, SHUFFLE_CENTER_RIGHT, SLIPS_BOTTOM } from './HomeSlips';
 import { SPINE } from './Sleeve';
 
 /** 인화지의 흰 테두리 */
@@ -15,8 +16,6 @@ const TOP = 14;
 const MEMO = { width: 218, height: 152 };
 /** 메모가 사진 아래쪽을 덮는 높이 */
 const MEMO_OVERLAP = 66;
-/** 속지 아래쪽에서 다음 만남 카드와 번호표가 차지하는 높이 */
-const BOTTOM = 160;
 /** 글귀가 이보다 길면 글씨를 줄여 두 줄에 넣는다 */
 const LONG_CAPTION = 14;
 
@@ -31,7 +30,7 @@ interface Area {
 /** 원본 비율을 지키면서 속지의 남은 자리에 들어가는 가장 큰 크기와 위치 */
 function place(photo: Photo, area: Area) {
   const maxW = area.width - SPINE - 44;
-  const maxH = area.height - BOTTOM - TOP - (MEMO.height - MEMO_OVERLAP);
+  const maxH = area.height - SLIPS_BOTTOM - TOP - (MEMO.height - MEMO_OVERLAP);
   const scale = Math.max(0, Math.min((maxW - FRAME * 2) / photo.width, (maxH - FRAME * 2) / photo.height));
   const width = Math.floor(photo.width * scale) + FRAME * 2;
   const height = Math.floor(photo.height * scale) + FRAME * 2;
@@ -50,8 +49,8 @@ export function MemoryPhoto({ photo, dayNo, area, fly }: { photo: Photo; dayNo?:
   const box = place(photo, area);
   const dateLabel = fmt.monthDayW(photo.takenOn);
   // 사진 가운데에서 라벨 가운데(속지 오른쪽 아래 바깥)까지의 거리
-  const fromX = area.width - 62 - (box.left + box.width / 2);
-  const fromY = area.height + 32 - (box.top + box.height / 2);
+  const fromX = area.width - SHUFFLE_CENTER_RIGHT - (box.left + box.width / 2);
+  const fromY = area.height + FOOTER_HEIGHT / 2 - (box.top + box.height / 2);
 
   const photoIn = new Keyframe({
     0: { opacity: 0, transform: [{ translateX: fromX }, { translateY: fromY }, { scale: 0.12 }] },

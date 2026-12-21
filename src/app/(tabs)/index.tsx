@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { DayTicket, EmptyPrint, MeetCard, ShuffleLabel } from '@/components/home/HomeSlips';
+import { DayTicket, EmptyPrint, FOOTER_HEIGHT, MeetCard, ShuffleLabel } from '@/components/home/HomeSlips';
 import { MemoryPhoto } from '@/components/home/MemoryPhoto';
 import { Sleeve } from '@/components/home/Sleeve';
 import type { IconName } from '@/components/icons';
@@ -100,7 +100,7 @@ export default function HomeScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.binder.onDarkSoft} />}>
           <View style={styles.sleeve} onLayout={(e) => setArea({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
-            <Sleeve mark={memory ? `NARANHI ARCHIVE · ${memory.takenOn.replaceAll('-', '.')}` : undefined}>
+            <Sleeve mark={memory ? `NARANHI ARCHIVE · ${fmt.dotDate(memory.takenOn)}` : undefined}>
               {memory ? null : <EmptyPrint onPress={() => router.push('/compose')} />}
               {memory && area.width > 0 ? <MemoryPhoto photo={memory} dayNo={dayCount(couple.startDate, memory.takenOn)} area={area} fly={shuffled} /> : null}
               <MeetCard meet={meet} today={now} onPress={() => (meet ? setShowEgg((v) => !v) : router.push('/schedule'))} />
@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingHorizontal: 10 },
   // 화면이 낮으면 이 높이를 지키고 밀어서 본다
   sleeve: { flexGrow: 1, minHeight: 500 },
-  footer: { height: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 4 },
+  footer: { height: FOOTER_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 4 },
   emptyHint: { flex: 1, paddingHorizontal: 8 },
   sentHeart: { position: 'absolute', zIndex: 3, pointerEvents: 'none' },
   popover: { position: 'absolute', right: 24, zIndex: 2, alignItems: 'flex-end' },

@@ -67,6 +67,8 @@ export const fmt = {
   /** 2026년 12월 */
   yearMonth: (k: DateKey) => `${parse(k).getFullYear()}년 ${parse(k).getMonth() + 1}월`,
   /** 12.5 */
+  /** 2026.12.02 */
+  dotDate: (k: DateKey) => k.replaceAll('-', '.'),
   dotMonthDay: (k: DateKey) => `${parse(k).getMonth() + 1}.${parse(k).getDate()}`,
   /** 12.19 토 */
   dotMonthDayW: (k: DateKey) => `${fmt.dotMonthDay(k)} ${weekday(k)}`,

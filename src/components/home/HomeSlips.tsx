@@ -8,6 +8,15 @@ import { colors, shadows, text } from '@/theme/tokens';
 
 const PAPER = require('@/assets/textures/paper.jpg');
 
+/** 다음 만남 카드: 속지 바닥에서 띄운 거리와 높이 */
+const CARD = { bottom: 18, height: 140 };
+/** 속지 아래쪽에서 다음 만남 카드와 번호표가 차지하는 높이. 사진은 이 위에 놓는다 */
+export const SLIPS_BOTTOM = CARD.bottom + CARD.height + 2;
+/** 속지 아래 '다른 추억' 라벨 줄의 높이 */
+export const FOOTER_HEIGHT = 64;
+/** 화면 오른쪽 끝에서 '다른 추억' 라벨 가운데까지 (줄 안쪽 여백 4 + 라벨 너비 절반) */
+export const SHUFFLE_CENTER_RIGHT = 62;
+
 /** 다음 만남을 적어 둔 종이. 정해진 만남이 없으면 적어 두라고 권한다 */
 export function MeetCard({ meet, today, onPress }: { meet?: ScheduleEvent; today: DateKey; onPress: () => void }) {
   return (
@@ -91,7 +100,7 @@ export function EmptyPrint({ onPress }: { onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  card: { position: 'absolute', right: 14, bottom: 18, width: 196, height: 140, backgroundColor: colors.binder.paper, transform: [{ rotate: '1.6deg' }] },
+  card: { position: 'absolute', right: 14, bottom: CARD.bottom, width: 196, height: CARD.height, backgroundColor: colors.binder.paper, transform: [{ rotate: '1.6deg' }] },
   cardHead: { position: 'absolute', left: 16, right: 16, top: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rule: { position: 'absolute', left: 16, right: 16, height: StyleSheet.hairlineWidth, backgroundColor: colors.binder.paperRule },
   title: { position: 'absolute', left: 20, right: 16, top: 39 },
