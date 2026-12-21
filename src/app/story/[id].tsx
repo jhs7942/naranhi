@@ -9,6 +9,7 @@ import { useToast } from '@/components/Toast';
 import { Icon, IconButton } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import { ago, dayCount, fmt, today } from '@/lib/date';
+import { toggleHeartedBy } from '@/lib/heart';
 import { useTextScale } from '@/lib/useTextScale';
 import { colors, text } from '@/theme/tokens';
 
@@ -40,9 +41,7 @@ export default function StoryScreen() {
   const flipHeart = () =>
     setData((current) => {
       if (!current?.entry) return current;
-      const { heartedBy } = current.entry;
-      const next = heartedBy.includes(couple.meId) ? heartedBy.filter((m) => m !== couple.meId) : [...heartedBy, couple.meId];
-      return { ...current, entry: { ...current.entry, heartedBy: next } };
+      return { ...current, entry: { ...current.entry, heartedBy: toggleHeartedBy(current.entry.heartedBy, couple.meId) } };
     });
   const toggleHeart = () => {
     if (!entry) return;

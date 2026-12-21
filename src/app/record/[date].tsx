@@ -10,6 +10,7 @@ import { Icon, IconButton } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { Couple, DateKey, DiaryEntry, Photo } from '@/data/types';
 import { dayCount, fmt, today } from '@/lib/date';
+import { toggleHeartedBy } from '@/lib/heart';
 import { colors, text } from '@/theme/tokens';
 
 /** 기록 4 · 상세 */
@@ -47,7 +48,7 @@ export default function RecordDetailScreen() {
         current && {
           ...current,
           entries: current.entries.map((e) =>
-            e.id !== entryId ? e : { ...e, heartedBy: e.heartedBy.includes(couple.meId) ? e.heartedBy.filter((m) => m !== couple.meId) : [...e.heartedBy, couple.meId] },
+            e.id !== entryId ? e : { ...e, heartedBy: toggleHeartedBy(e.heartedBy, couple.meId) },
           ),
         },
     );

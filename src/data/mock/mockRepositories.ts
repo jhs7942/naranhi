@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { PhotoRepository, Repositories, ScheduleRepository, SettingsStore, WishlistRepository } from '../repositories';
 import { TEXT_SCALES, type AlbumTheme, type DiaryEntry, type MemberId, type NewDiaryEntry, type NotifySettings, type Photo, type ScheduleEvent, type WishItem } from '../types';
 import { isCaptionLocked } from '@/lib/caption';
+import { toggleHeartedBy } from '@/lib/heart';
 import { byDate, kindOfColor } from '@/lib/schedule';
 
 import { couple as seedCouple, MOCK_TODAY, seedEntries, seedEvents, seedNotices, seedPhotos, seedWishes } from './seed';
@@ -107,8 +108,7 @@ function createLocalFirstDiary() {
     async toggleHeart(entryId: string, memberId: MemberId) {
       const target = (await all()).find((e) => e.id === entryId);
       if (!target) throw new Error(`entry not found: ${entryId}`);
-      const has = target.heartedBy.includes(memberId);
-      const next = has ? target.heartedBy.filter((m) => m !== memberId) : [...target.heartedBy, memberId];
+      const next = toggleHeartedBy(target.heartedBy, memberId);
       heartOverrides = { ...heartOverrides, [entryId]: next };
       // TODO(sync): 하트도 outbox에 넣어 서버와 동기화
       return { ...target, heartedBy: next };
