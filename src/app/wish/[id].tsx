@@ -10,7 +10,7 @@ import { useToast } from '@/components/Toast';
 import { Icon, ScreenHeader } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { Couple, DiaryEntry, Photo, ScheduleEvent, WishItem } from '@/data/types';
-import { diffDays, fmt, toKey } from '@/lib/date';
+import { diffDays, fmt, today, toKey } from '@/lib/date';
 import { withParticle } from '@/lib/korean';
 import { completedWishDate } from '@/lib/wish';
 import { colors, text } from '@/theme/tokens';
@@ -159,7 +159,7 @@ function DoneWish({ wish, event, photos, entries }: { wish: WishItem; event?: Sc
   const repos = useRepositories();
   const toast = useToast();
   const { width } = useWindowDimensions();
-  const date = completedWishDate(wish, photos[0], event);
+  const date = completedWishDate(wish, today(), photos[0], event);
   const [index, setIndex] = useState(0);
   const undo = async () => {
     try {

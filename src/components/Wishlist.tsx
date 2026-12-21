@@ -4,7 +4,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 
 import { useRepositories } from '@/data/DataProvider';
 import type { Photo, ScheduleEvent, WishItem, WishSubGoal } from '@/data/types';
-import { fmt } from '@/lib/date';
+import { fmt, today } from '@/lib/date';
 import { completedWishDate } from '@/lib/wish';
 import { colors, text } from '@/theme/tokens';
 import { useToast } from './Toast';
@@ -42,6 +42,7 @@ export function Wishlist({
   const [pickedWishes, setPickedWishes] = useState<ReadonlySet<string>>(new Set());
   const [pickedSubs, setPickedSubs] = useState<ReadonlySet<string>>(new Set());
 
+  const todayKey = today();
   const todo = useMemo(() => wishes.filter((w) => !w.done), [wishes]);
   const eventByWish = useMemo(() => {
     const m = new Map<string, ScheduleEvent>();
@@ -62,11 +63,11 @@ export function Wishlist({
     for (const wish of wishes) {
       if (!wish.done) continue;
       const group = byWish.get(wish.id);
-      const date = completedWishDate(wish, group?.[0], eventByWish.get(wish.id));
+      const date = completedWishDate(wish, todayKey, group?.[0], eventByWish.get(wish.id));
       result.set(wish.id, { date, count: group?.length ?? 0 });
     }
     return result;
-  }, [wishes, photos, eventByWish]);
+  }, [wishes, photos, eventByWish, todayKey]);
   const done = useMemo(() => {
     const time = (w: WishItem) => w.doneAt ?? completed.get(w.id)?.date ?? '';
     return wishes.filter((w) => w.done).sort((a, b) => time(b).localeCompare(time(a)));
