@@ -1,6 +1,7 @@
 import { Cousine_700Bold } from '@expo-google-fonts/cousine';
 import { GowunBatang_400Regular, GowunBatang_700Bold } from '@expo-google-fonts/gowun-batang';
 import { IBMPlexMono_400Regular, IBMPlexMono_500Medium, IBMPlexMono_600SemiBold } from '@expo-google-fonts/ibm-plex-mono';
+import { InstrumentSerif_400Regular_Italic } from '@expo-google-fonts/instrument-serif';
 import { NanumPenScript_400Regular } from '@expo-google-fonts/nanum-pen-script';
 import { NotoSansKR_400Regular, NotoSansKR_500Medium, NotoSansKR_700Bold } from '@expo-google-fonts/noto-sans-kr';
 import { useFonts } from 'expo-font';
@@ -39,6 +40,7 @@ export default function RootLayout() {
     IBMPlexMono_500Medium,
     IBMPlexMono_600SemiBold,
     Cousine_700Bold,
+    InstrumentSerif_400Regular_Italic,
   });
 
   useEffect(() => {
