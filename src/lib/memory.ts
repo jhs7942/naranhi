@@ -22,6 +22,11 @@ export function filmRoll(photos: readonly Photo[]): Photo[] {
   return photos.filter((p) => p.kind === 'photo').sort((a, b) => a.takenOn.localeCompare(b.takenOn));
 }
 
+/** 사진이 필름에서 몇 번째인지 (1부터). 필름에 없으면 0 */
+export function filmNumber(roll: readonly Photo[], photo: Photo): number {
+  return roll.findIndex((p) => p.id === photo.id) + 1;
+}
+
 /**
  * 필름 띠에서 지금 사진의 위아래에 놓을 사진.
  * 위에는 방금까지 본 사진을 가까운 순서로 두어 '다른 추억'을 누르면 띠가 한 칸 올라가는 것처럼 보이게 하고,
@@ -35,5 +40,5 @@ export function filmNeighbors(roll: readonly Photo[], current: Photo, seenIds: r
   const after = roll.slice(at + 1).concat(roll.slice(0, Math.max(at, 0)));
   const above = [...new Map([...seen, ...before].map((p) => [p.id, p])).values()].slice(0, count);
   const below = after.filter((p) => !above.some((a) => a.id === p.id)).slice(0, count);
-  return { above, below, number: at + 1 };
+  return { above, below };
 }

@@ -16,7 +16,7 @@ import { Icon } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { DateKey, HomeStyle, Photo } from '@/data/types';
 import { dayCount, fmt, nextMeet, today, weekday } from '@/lib/date';
-import { filmNeighbors, filmRoll, pickMemory } from '@/lib/memory';
+import { filmNeighbors, filmNumber, filmRoll, pickMemory } from '@/lib/memory';
 import { loadNews } from '@/lib/news';
 import { useSendMiss } from '@/lib/useSendMiss';
 import { colors, shadows, text } from '@/theme/tokens';
@@ -108,8 +108,7 @@ export default function HomeScreen() {
 
   // 필름 보기: 띠 위의 칸 위치와 메모·말풍선 자리를 화면에서 잰 값으로 맞춘다
   const roll = filmRoll(photos);
-  const rollIndex = new Map(roll.map((p, i) => [p.id, i + 1]));
-  const neighbors = memory ? filmNeighbors(roll, memory, seenIds, 4) : { above: [], below: [], number: 0 };
+  const neighbors = memory ? filmNeighbors(roll, memory, seenIds, 4) : { above: [], below: [] };
   const { frameHeight } = filmGeometry(filmBox.width);
   const frameTop = filmWindow.y + (filmWindow.height - frameHeight) / 2;
   const meetBottom = filmMeet.y + filmMeet.height;
@@ -168,7 +167,7 @@ export default function HomeScreen() {
               current={memory}
               above={neighbors.above}
               below={neighbors.below}
-              numberOf={(p) => rollIndex.get(p.id) ?? 0}
+              numberOf={(p) => filmNumber(roll, p)}
               slide={shuffled}
               onPickFirst={() => router.push('/compose')}
             />
@@ -182,7 +181,7 @@ export default function HomeScreen() {
             <FilmMemo
               photo={memory}
               dayNo={dayCount(couple.startDate, memory.takenOn)}
-              number={neighbors.number}
+              number={filmNumber(roll, memory)}
               total={roll.length}
               top={frameTop + frameHeight - FILM_MEMO_OVERLAP}
               width={filmBox.width}
