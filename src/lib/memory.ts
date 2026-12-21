@@ -1,5 +1,10 @@
 import type { Photo } from '@/data/types';
 
+/** 홈 추억으로 쓰는 사진. 네컷은 사진첩에서 따로 모아 보므로 뺀다 */
+export function memoryPhotos(photos: readonly Photo[]): Photo[] {
+  return photos.filter((p) => p.kind === 'photo');
+}
+
 /**
  * 홈에서 다음에 보여 줄 추억을 고른다.
  * - 글귀가 없는 사진을 먼저, 글귀가 있는 사진은 그다음에 보여 준다. 같은 조건 안에서는 무작위다.
@@ -7,7 +12,7 @@ import type { Photo } from '@/data/types';
  * - 네컷은 사진첩에서 따로 모아 보므로 뺀다.
  */
 export function pickMemory(photos: readonly Photo[], seenIds: readonly string[] = []): Photo | undefined {
-  const all = photos.filter((p) => p.kind === 'photo');
+  const all = memoryPhotos(photos);
   const unseen = all.filter((p) => !seenIds.includes(p.id));
   const others = all.filter((p) => p.id !== seenIds.at(-1));
   // 사진이 한 장뿐이면 others도 비므로 같은 사진을 그대로 쓴다
@@ -19,7 +24,7 @@ export function pickMemory(photos: readonly Photo[], seenIds: readonly string[] 
 
 /** 필름 보기에서 한 줄로 이어 붙일 사진들. 오래된 사진이 위, 최근 사진이 아래다 */
 export function filmRoll(photos: readonly Photo[]): Photo[] {
-  return photos.filter((p) => p.kind === 'photo').sort((a, b) => a.takenOn.localeCompare(b.takenOn));
+  return memoryPhotos(photos).sort((a, b) => a.takenOn.localeCompare(b.takenOn));
 }
 
 /** 사진이 필름에서 몇 번째인지 (1부터). 필름에 없으면 0 */

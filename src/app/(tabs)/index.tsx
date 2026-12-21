@@ -16,7 +16,7 @@ import { Icon } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { DateKey, HomeStyle, Photo } from '@/data/types';
 import { dayCount, fmt, nextMeet, today, weekday } from '@/lib/date';
-import { filmNeighbors, filmNumber, filmRoll, pickMemory } from '@/lib/memory';
+import { filmNeighbors, filmNumber, filmRoll, memoryPhotos, pickMemory } from '@/lib/memory';
 import { loadNews } from '@/lib/news';
 import { useSendMiss } from '@/lib/useSendMiss';
 import { colors, shadows, text } from '@/theme/tokens';
@@ -225,7 +225,7 @@ export default function HomeScreen() {
 
 function findDemo(photos: Photo[], demo: Demo): Photo | undefined {
   if (demo === 'empty') return undefined;
-  return photos.find((p) => p.kind === 'photo' && (demo === 'portrait' ? p.height > p.width : p.width > p.height));
+  return memoryPhotos(photos).find((p) => (demo === 'portrait' ? p.height > p.width : p.width > p.height));
 }
 
 function HomeBackground() {
