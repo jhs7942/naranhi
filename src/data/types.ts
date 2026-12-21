@@ -171,6 +171,8 @@ export interface WishSelection {
 }
 
 export type AlbumTheme = 'grid' | 'polaroid' | 'film';
+/** 홈에서 추억 사진을 보여 주는 방식 */
+export type HomeStyle = 'binder' | 'film';
 
 /** 내가 만든 초대 코드 */
 export interface Invite {

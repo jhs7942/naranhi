@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Icon } from '@/components/ui';
-import type { DateKey, ScheduleEvent } from '@/data/types';
+import type { DateKey, HomeStyle, ScheduleEvent } from '@/data/types';
 import { fmt, meetDDay } from '@/lib/date';
 import { colors, shadows, text } from '@/theme/tokens';
 
@@ -51,10 +51,10 @@ export function MeetCard({ meet, today, onPress }: { meet?: ScheduleEvent; today
 }
 
 /** 사귄 날 수를 적은 번호표 */
-export function DayTicket({ count }: { count: number }) {
+export function DayTicket({ count, style }: { count: number; style?: StyleProp<ViewStyle> }) {
   const serial = String(count).padStart(6, '0');
   return (
-    <View accessible accessibilityLabel={`${count}일째`} style={[styles.ticket, shadows.slip]}>
+    <View accessible accessibilityLabel={`${count}일째`} style={[styles.ticket, shadows.slip, style]}>
       <View style={[styles.stub, styles.stubLeft]}>
         <Text style={[text('monoMedium', 9, 12, colors.binder.ticketInk), styles.up]}>{serial}</Text>
       </View>
@@ -80,6 +80,28 @@ export function ShuffleLabel({ onPress }: { onPress: () => void }) {
         </View>
       )}
     </Pressable>
+  );
+}
+
+const HOME_STYLES: { key: HomeStyle; label: string }[] = [
+  { key: 'binder', label: '바인더' },
+  { key: 'film', label: '필름' },
+];
+
+/** 홈 추억을 바인더로 볼지 필름으로 볼지 고르는 글자 탭. 고른 쪽에 손으로 그은 밑줄이 생긴다 */
+export function HomeStyleTabs({ value, onChange }: { value: HomeStyle; onChange: (next: HomeStyle) => void }) {
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel="추억 보기 방식" style={styles.tabs}>
+      {HOME_STYLES.map((s) => {
+        const on = s.key === value;
+        return (
+          <Pressable key={s.key} accessibilityRole="radio" accessibilityState={{ checked: on }} hitSlop={8} onPress={() => onChange(s.key)} style={styles.tab}>
+            <Text style={text(on ? 'bold' : 'regular', 15, 20, on ? colors.binder.onDark : colors.filmRoll.off)}>{s.label}</Text>
+            {on ? <Image source={require('@/assets/icons/home-tab-squiggle.svg')} style={styles.squiggle} contentFit="fill" /> : <View style={styles.squiggle} />}
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -122,6 +144,9 @@ const styles = StyleSheet.create({
   stubRight: { width: 21, borderLeftWidth: 1 },
   up: { width: 44, textAlign: 'center', transform: [{ rotate: '-90deg' }] },
   labelHit: { height: 48, justifyContent: 'center' },
+  tabs: { flexDirection: 'row', gap: 20 },
+  tab: { alignItems: 'center', paddingTop: 6 },
+  squiggle: { width: 26, height: 6, marginTop: 1 },
   label: {
     flexDirection: 'row',
     alignItems: 'center',

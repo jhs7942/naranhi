@@ -3,19 +3,20 @@ import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DayTicket, EmptyPrint, FOOTER_HEIGHT, MeetCard, ShuffleLabel } from '@/components/home/HomeSlips';
+import { FilmFades, FilmMeetRow, FilmMemo, FilmStrip, FILM_MEMO_OVERLAP, filmGeometry } from '@/components/home/FilmRoll';
+import { DayTicket, EmptyPrint, FOOTER_HEIGHT, HomeStyleTabs, MeetCard, ShuffleLabel } from '@/components/home/HomeSlips';
 import { MemoryPhoto } from '@/components/home/MemoryPhoto';
 import { Sleeve } from '@/components/home/Sleeve';
 import type { IconName } from '@/components/icons';
 import { BURST_MS, BURST_SIZE, SentHeartBurst } from '@/components/SentHeartBurst';
 import { useTabBarSpace } from '@/components/TabBar';
 import { Icon } from '@/components/ui';
-import { useQuery } from '@/data/DataProvider';
-import type { DateKey, Photo } from '@/data/types';
+import { useQuery, useRepositories } from '@/data/DataProvider';
+import type { DateKey, HomeStyle, Photo } from '@/data/types';
 import { dayCount, fmt, nextMeet, today, weekday } from '@/lib/date';
-import { pickMemory } from '@/lib/memory';
+import { filmNeighbors, filmRoll, pickMemory } from '@/lib/memory';
 import { loadNews } from '@/lib/news';
 import { useSendMiss } from '@/lib/useSendMiss';
 import { colors, shadows, text } from '@/theme/tokens';
@@ -34,6 +35,15 @@ export default function HomeScreen() {
   const now = today();
   const tabBarSpace = useTabBarSpace();
   const focused = useIsFocused();
+  const insets = useSafeAreaInsets();
+  const repos = useRepositories();
+  // 바인더로 볼지 필름으로 볼지. 이번에 고른 것이 있으면 저장된 값보다 먼저 쓴다
+  const [pickedStyle, setPickedStyle] = useState<HomeStyle>();
+  const { data: savedStyle } = useQuery((r) => r.settings.getHomeStyle().catch((): HomeStyle => 'binder'));
+  const homeStyle = pickedStyle ?? savedStyle;
+  const [filmBox, setFilmBox] = useState({ width: 0, height: 0 });
+  const [filmWindow, setFilmWindow] = useState({ y: 0, height: 0 });
+  const [filmMeet, setFilmMeet] = useState({ y: 0, height: 0 });
 
   // 이번에 보여 준 추억들. 마지막이 지금 화면에 있는 사진이다
   const [seenIds, setSeenIds] = useState<string[]>([]);
@@ -73,7 +83,7 @@ export default function HomeScreen() {
     return () => clearTimeout(timer);
   }, [showHeart]);
 
-  if (!data) return <HomeBackground />;
+  if (!data || !homeStyle) return <HomeBackground />;
   const { couple, events, photos } = data;
   const memory = demo ? findDemo(photos, demo) : photos.find((p) => p.id === seenIds.at(-1));
   // 여러 날 일정은 마지막 날까지 '다음 만남'으로 본다
@@ -88,6 +98,107 @@ export default function HomeScreen() {
     setSeenIds(seenIds.includes(next.id) ? [next.id] : [...seenIds, next.id]);
   };
 
+  const film = homeStyle === 'film';
+  const changeStyle = (next: HomeStyle) => {
+    setPickedStyle(next);
+    // 저장하지 못해도 지금 화면은 바뀐다. 다음에 열 때만 예전 방식으로 보인다
+    repos.settings.setHomeStyle(next).catch(() => undefined);
+  };
+  const openEgg = () => (meet ? setShowEgg((v) => !v) : router.push('/schedule'));
+
+  // 필름 보기: 띠 위의 칸 위치와 메모·말풍선 자리를 화면에서 잰 값으로 맞춘다
+  const roll = filmRoll(photos);
+  const rollIndex = new Map(roll.map((p, i) => [p.id, i + 1]));
+  const neighbors = memory ? filmNeighbors(roll, memory, seenIds, 4) : { above: [], below: [], number: 0 };
+  const { frameHeight } = filmGeometry(filmBox.width);
+  const frameTop = filmWindow.y + (filmWindow.height - frameHeight) / 2;
+  const meetBottom = filmMeet.y + filmMeet.height;
+  // '보고 싶어' 말풍선과 보낸 하트의 위치 (바인더는 속지 바닥, 필름은 다음 만남 줄 아래 기준)
+  const eggTop = film ? meetBottom - 6 : area.height + POPOVER_BOTTOM;
+  const heartTop = film ? meetBottom - 20 : area.height;
+
+  const footer = (
+    <View style={[styles.footer, film && styles.filmFooter]}>
+      <HomeStyleTabs value={homeStyle} onChange={changeStyle} />
+      {memory ? (
+        <ShuffleLabel onPress={showAnother} />
+      ) : (
+        <Text style={[text('regular', 13, 18, colors.binder.onDarkSoft), styles.emptyHint]}>{'사진이 모이면\n여기서 추억을 넘겨 볼 수 있어요.'}</Text>
+      )}
+    </View>
+  );
+  const egg = (
+    <>
+      {/* 말풍선 바깥을 누르면 닫힌다. 말풍선보다 아래에 깔아야 말풍선을 누를 수 있다 */}
+      {showEgg ? <Pressable accessibilityLabel="닫기" style={[StyleSheet.absoluteFill, styles.popoverBackdrop]} onPress={() => setShowEgg(false)} /> : null}
+      {showEgg ? (
+        <MissYouPopover
+          top={eggTop}
+          onSend={async () => {
+            setShowEgg(false);
+            if (await sendMiss()) setShowHeart(true);
+          }}
+        />
+      ) : null}
+      {showHeart ? (
+        // 하트 효과 상자의 한가운데가 말풍선이 있던 자리에 오도록 놓는다
+        <View style={[styles.sentHeart, { right: HEART_RIGHT - BURST_SIZE / 2, top: heartTop - BURST_SIZE / 2 }]}>
+          <SentHeartBurst />
+        </View>
+      ) : null}
+    </>
+  );
+  const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.binder.onDarkSoft} />;
+
+  if (film) {
+    return (
+      <View style={styles.screen}>
+        <HomeBackground />
+        {focused ? <StatusBar style="light" /> : null}
+        <ScrollView
+          contentContainerStyle={[styles.filmContent, { paddingTop: insets.top, paddingBottom: tabBarSpace + 16 }]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={refreshControl}>
+          <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setFilmBox(e.nativeEvent.layout)} />
+          {filmBox.width > 0 && filmWindow.height > 0 ? (
+            <FilmStrip
+              width={filmBox.width}
+              height={filmBox.height}
+              frameTop={frameTop}
+              current={memory}
+              above={neighbors.above}
+              below={neighbors.below}
+              numberOf={(p) => rollIndex.get(p.id) ?? 0}
+              slide={shuffled}
+              onPickFirst={() => router.push('/compose')}
+            />
+          ) : null}
+          {filmMeet.height > 0 ? <FilmFades bottomFrom={filmMeet.y - 80} /> : null}
+          <HomeHeader date={now} hasNews={hasNews === true} />
+          <View style={[styles.filmWindow, { minHeight: frameHeight + 40 }]} onLayout={(e) => setFilmWindow(e.nativeEvent.layout)}>
+            {count === undefined ? null : <DayTicket count={count} style={styles.filmTicket} />}
+          </View>
+          {memory && filmWindow.height > 0 ? (
+            <FilmMemo
+              photo={memory}
+              dayNo={dayCount(couple.startDate, memory.takenOn)}
+              number={neighbors.number}
+              total={roll.length}
+              top={frameTop + frameHeight - FILM_MEMO_OVERLAP}
+              width={filmBox.width}
+              slide={shuffled}
+            />
+          ) : null}
+          <View onLayout={(e) => setFilmMeet(e.nativeEvent.layout)}>
+            <FilmMeetRow meet={meet} today={now} onPress={openEgg} />
+          </View>
+          {footer}
+          {egg}
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen}>
       <HomeBackground />
@@ -95,45 +206,18 @@ export default function HomeScreen() {
       {focused ? <StatusBar style="light" /> : null}
       <SafeAreaView edges={['top']} style={{ flex: 1 }}>
         <HomeHeader date={now} hasNews={hasNews === true} />
-        <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace + 16 }]}
-          showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.binder.onDarkSoft} />}>
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace + 16 }]} showsVerticalScrollIndicator={false} refreshControl={refreshControl}>
           <View style={styles.sleeve} onLayout={(e) => setArea({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
             <Sleeve mark={memory ? `NARANHI ARCHIVE · ${fmt.dotDate(memory.takenOn)}` : undefined}>
               {memory ? null : <EmptyPrint onPress={() => router.push('/compose')} />}
               {memory && area.width > 0 ? <MemoryPhoto photo={memory} dayNo={dayCount(couple.startDate, memory.takenOn)} area={area} fly={shuffled} /> : null}
-              <MeetCard meet={meet} today={now} onPress={() => (meet ? setShowEgg((v) => !v) : router.push('/schedule'))} />
+              <MeetCard meet={meet} today={now} onPress={openEgg} />
               {/* 처음 만난 날을 아직 정하지 않았으면 번호표를 끼우지 않는다 */}
               {count === undefined ? null : <DayTicket count={count} />}
             </Sleeve>
           </View>
-
-          <View style={styles.footer}>
-            {memory ? (
-              <ShuffleLabel onPress={showAnother} />
-            ) : (
-              <Text style={[text('regular', 13, 18, colors.binder.onDarkSoft), styles.emptyHint]}>사진이 모이면 여기서 추억을 넘겨 볼 수 있어요.</Text>
-            )}
-          </View>
-
-          {/* 말풍선 바깥을 누르면 닫힌다. 말풍선보다 아래에 깔아야 말풍선을 누를 수 있다 */}
-          {showEgg ? <Pressable accessibilityLabel="닫기" style={[StyleSheet.absoluteFill, styles.popoverBackdrop]} onPress={() => setShowEgg(false)} /> : null}
-          {showEgg ? (
-            <MissYouPopover
-              top={area.height + POPOVER_BOTTOM}
-              onSend={async () => {
-                setShowEgg(false);
-                if (await sendMiss()) setShowHeart(true);
-              }}
-            />
-          ) : null}
-          {showHeart ? (
-            // 하트 효과 상자의 한가운데가 말풍선이 있던 자리에 오도록 놓는다
-            <View style={[styles.sentHeart, { right: HEART_RIGHT - BURST_SIZE / 2, top: area.height - BURST_SIZE / 2 }]}>
-              <SentHeartBurst />
-            </View>
-          ) : null}
+          {footer}
+          {egg}
         </ScrollView>
       </SafeAreaView>
     </View>
@@ -199,8 +283,12 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingHorizontal: 10 },
   // 화면이 낮으면 이 높이를 지키고 밀어서 본다
   sleeve: { flexGrow: 1, minHeight: 500 },
-  footer: { height: FOOTER_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 4 },
-  emptyHint: { flex: 1, paddingHorizontal: 8 },
+  footer: { height: FOOTER_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingLeft: 12, paddingRight: 4 },
+  filmFooter: { paddingLeft: 22, paddingRight: 14 },
+  filmContent: { flexGrow: 1 },
+  filmWindow: { flexGrow: 1 },
+  filmTicket: { left: 'auto', bottom: 'auto', right: 12, top: 8, transform: [{ rotate: '-5deg' }] },
+  emptyHint: { flex: 1, textAlign: 'right' },
   sentHeart: { position: 'absolute', zIndex: 3, pointerEvents: 'none' },
   popover: { position: 'absolute', right: 24, zIndex: 2, alignItems: 'flex-end' },
   popoverBackdrop: { zIndex: 1 },
