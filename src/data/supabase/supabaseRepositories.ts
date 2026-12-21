@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import * as Crypto from 'expo-crypto';
 
 import { isCaptionLocked } from '@/lib/caption';
+import { toggleHeartedBy } from '@/lib/heart';
 import { toKey } from '@/lib/date';
 import { pendingPhotoFile, pendingPhotoUri, readPendingPhoto, removePendingPhoto } from '@/lib/photoFile';
 import { createSettingsStore } from '../mock/mockRepositories';
@@ -541,8 +542,9 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
         const local = await readJson<DiaryEntry[]>(KEY_ENTRIES, []);
         const target = local.find((e) => e.id === entryId);
         if (!target) throw new Error(`entry not found: ${entryId}`);
-        const on = !target.heartedBy.includes(memberId);
-        const updated: DiaryEntry = { ...target, heartedBy: on ? [...target.heartedBy, memberId] : target.heartedBy.filter((m) => m !== memberId) };
+        const updated: DiaryEntry = { ...target, heartedBy: toggleHeartedBy(target.heartedBy, memberId) };
+        // 서버에 보낼 값도 바뀐 목록에서 읽어 판단을 한 곳에서만 한다
+        const on = updated.heartedBy.includes(memberId);
         await enqueue({ op: 'setHeart', entryId, on }, local.map((e) => (e.id === entryId ? updated : e)));
         await syncQuietly(true);
         return (await localEntries()).find((e) => e.id === entryId) ?? updated;
