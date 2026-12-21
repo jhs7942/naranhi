@@ -69,6 +69,19 @@ export const colors = {
     ticketCut: 'rgba(20,40,55,0.5)',
     news: '#ff8a1e',
   },
+  /** 홈 필름 보기: 화면을 세로로 지나가는 필름 띠 */
+  filmRoll: {
+    base: '#0e0b09',
+    hole: '#372d2a',
+    edge: '#ff8a1e',
+    /** 띠 위아래를 어둡게 덮는 색 */
+    fade: '#1b1513',
+    tape: 'rgba(226,214,186,0.6)',
+    meta: '#2b2a33',
+    rule: 'rgba(255,255,255,0.2)',
+    soft: 'rgba(255,255,255,0.68)',
+    off: 'rgba(255,255,255,0.6)',
+  },
   film: {
     strip: '#161614',
     frame: '#2a2a27',
@@ -133,6 +146,7 @@ export const shadows = {
   print: shadow('7px 14px 33px rgba(0,0,0,0.30), 3px 4px 9px rgba(0,0,0,0.22), 1px 1px 1px rgba(0,0,0,0.30)', 0),
   slip: shadow('4px 8px 21px rgba(0,0,0,0.20), 2px 3px 6px rgba(0,0,0,0.15), 1px 1px 1px rgba(0,0,0,0.25)', 0),
   sleeve: shadow('10px 22px 34px rgba(0,0,0,0.50)', 0),
+  filmRoll: shadow('0px 20px 40px rgba(0,0,0,0.50)', 0),
 } as const;
 
 export const layout = {
