@@ -141,7 +141,8 @@ npx expo install <패키지>       # 패키지 추가는 항상 이것으로 (SD
 
 ## 피그마
 
-- fileKey `8HgLzfFFWtuOenXZkPYDVT`
+- fileKey `vKqNPpXd5JtNX8tU9yuamV` (현행 파일. 화면 이름이 "홈 1 · 기록 없을 때"처럼 정리돼 있다)
+  - 이 문서와 `docs/figma-notes.md`, 코드 주석의 노드 번호는 대부분 옛 파일 `8HgLzfFFWtuOenXZkPYDVT` 기준이다. 새 파일에서는 번호가 달라 화면 이름으로 찾는다.
   - 피그마 MCP를 쓸 때는 `create_session`을 먼저 호출한다.
   - `use_figma` 전에는 figma-use 스킬을, `get_design_context` 전에는 figma-design-to-code 스킬을 읽는다.
 - 화면별 치수·토큰·문구 스펙은 `docs/figma-notes.md`에 정리돼 있다. 화면 작업 전에 먼저 읽는다.

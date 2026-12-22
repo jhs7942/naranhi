@@ -1,4 +1,7 @@
-# Figma 이식 노트 (fileKey 8HgLzfFFWtuOenXZkPYDVT)
+# Figma 이식 노트
+
+- 현행 파일: `vKqNPpXd5JtNX8tU9yuamV`. 새 작업은 이 파일을 기준으로 한다.
+- 아래 노드 번호와 치수는 옛 파일 `8HgLzfFFWtuOenXZkPYDVT`에서 뽑은 것이다. 새 파일에서는 번호가 다르고 디자인이 바뀐 화면도 있으니, 화면 이름으로 찾아 다시 확인한다.
 
 폰 목업 412x866 (테두리 11) → 실제 화면 폭 390. 상태바/홈 인디케이터는 목업 크롬이라 구현하지 않음.
 
