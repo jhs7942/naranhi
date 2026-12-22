@@ -3,8 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, shadows, text } from '@/theme/tokens';
-import { useTabBarSpace } from './TabBar';
+import { colors, layout, shadows, text } from '@/theme/tokens';
 import { Icon } from './ui';
 
 /** 토스트가 떠 있는 시간. 피그마 프로토타입과 같은 2초 */
@@ -31,8 +30,7 @@ const ToastContext = createContext<((message: string, kind?: ToastKind) => void)
 export function ToastProvider({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
-  const tabBarSpace = useTabBarSpace();
-  const below = pathname.startsWith('/connect/') ? CONNECT_FOOTER : pathname === '/login' ? LOGIN_FOOTER : undefined;
+  const below = pathname.startsWith('/connect/') ? CONNECT_FOOTER : pathname === '/login' ? LOGIN_FOOTER : layout.tabBarHeight;
   const [toast, setToast] = useState<{ message: string; kind: ToastKind } | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -50,7 +48,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {toast ? (
         // 토스트가 떠 있어도 아래 화면을 누를 수 있게 터치를 통과시킨다
-        <View style={[styles.wrap, { bottom: (below === undefined ? tabBarSpace : insets.bottom + below) + 16 }]}>
+        <View style={[styles.wrap, { bottom: insets.bottom + below + 16 }]}>
           <View accessibilityLiveRegion="polite" accessibilityRole="alert" style={[styles.toast, toast.kind === 'heart' && [styles.heart, shadows.card]]}>
             {toast.kind === 'heart' ? <Icon name="heartFilled" size={14} /> : null}
             <Text style={text('regular', 13, 18, toast.kind === 'heart' ? HEART_TEXT : colors.white, { textAlign: 'center' })}>{toast.message}</Text>

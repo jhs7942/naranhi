@@ -4,7 +4,6 @@ import type {
   Couple,
   DateKey,
   DiaryEntry,
-  HomeStyle,
   Invite,
   InvitePreview,
   InviteStatus,
@@ -117,9 +116,6 @@ export interface WishlistRepository {
 export interface SettingsStore {
   getAlbumTheme(): Promise<AlbumTheme>;
   setAlbumTheme(theme: AlbumTheme): Promise<void>;
-  /** 홈 추억 보기 방식. 마지막으로 고른 것을 기억한다 */
-  getHomeStyle(): Promise<HomeStyle>;
-  setHomeStyle(style: HomeStyle): Promise<void>;
   /** 일기장 글자 크기. TEXT_SCALES의 자리 번호 */
   getTextSize(): Promise<number>;
   setTextSize(index: number): Promise<void>;
