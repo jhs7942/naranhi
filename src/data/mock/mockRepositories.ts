@@ -12,7 +12,6 @@ const KEY_LOCAL_ENTRIES = 'naranhi/diary/localEntries';
 const KEY_OUTBOX = 'naranhi/sync/outbox';
 const KEY_ALBUM_THEME = 'naranhi/settings/albumTheme';
 const KEY_TEXT_SIZE = 'naranhi/settings/textSize';
-const KEY_HOME_STYLE = 'naranhi/settings/homeStyle';
 const KEY_NOTIFY = 'naranhi/settings/notify';
 
 const NOTIFY_ALL: NotifySettings = { miss: true, entry: true, heart: true, schedule: true, anniversary: true };
@@ -129,12 +128,6 @@ export function createSettingsStore(scope = 'mock'): SettingsStore {
     },
     async setAlbumTheme(theme) {
       await AsyncStorage.setItem(KEY_ALBUM_THEME, theme);
-    },
-    async getHomeStyle() {
-      return (await AsyncStorage.getItem(KEY_HOME_STYLE)) === 'film' ? 'film' : 'binder';
-    },
-    async setHomeStyle(style) {
-      await AsyncStorage.setItem(KEY_HOME_STYLE, style);
     },
     async getTextSize() {
       const index = Number(await AsyncStorage.getItem(KEY_TEXT_SIZE));
