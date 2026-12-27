@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ConnectLayout, PrimaryButton } from '@/components/connect/ConnectLayout';
@@ -7,6 +8,7 @@ import { Icon } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
 import { resetTo } from '@/lib/connectFlow';
 import { parse } from '@/lib/date';
+import { requestNotifyPermission } from '@/lib/reminders';
 import { colors, text } from '@/theme/tokens';
 
 /** 커플 연결 8 · 연결 완료 */
@@ -16,6 +18,12 @@ export default function DoneScreen() {
   const me = couple?.members.find((m) => m.id === couple.meId);
   const partner = couple?.members.find((m) => m.id !== couple.meId);
   const start = couple?.startDate ? parse(couple.startDate) : undefined;
+
+  // 두 사람 모두 거치는 화면이라 여기서 알림을 묻는다. 거절해도 그대로 쓸 수 있다.
+  // 허용하면 PushRegistrar가 이 폰을 등록한다
+  useEffect(() => {
+    requestNotifyPermission().catch(() => undefined);
+  }, []);
 
   // 작성기를 닫으면 홈이 나오도록 홈을 먼저 깔고 그 위에 연다
   const write = () => {

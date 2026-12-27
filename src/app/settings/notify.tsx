@@ -41,7 +41,7 @@ export default function NotifyScreen() {
       await repos.settings.setNotify(notify);
       if (on && !(await requestNotifyPermission())) toast('휴대폰 설정에서 알림을 허용해 주세요');
       await syncReminders(repos);
-      // 서버에 바로 못 알려도 기기에는 저장됐다. NewsBanner가 다시 보낸다
+      // 서버에 바로 못 알려도 기기에는 저장됐다. PushRegistrar가 다시 보낸다
       syncPushDevice(userId, notify).catch(() => undefined);
     } catch {
       setData(data);

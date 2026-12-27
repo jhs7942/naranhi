@@ -1,15 +1,13 @@
 import * as Notifications from 'expo-notifications';
 import { router, usePathname, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAuth } from '@/auth/AuthProvider';
 import { useRepositories } from '@/data/DataProvider';
 import type { NotifySettings } from '@/data/types';
 import { today } from '@/lib/date';
 import { loadNews, type NewsItem } from '@/lib/news';
-import { onDeviceToken, syncPushDevice } from '@/lib/push';
 import { syncReminders } from '@/lib/reminders';
 import { colors, shadows, text } from '@/theme/tokens';
 import { NewsIcon } from './NewsIcon';
@@ -23,11 +21,10 @@ const isMuted = (kind: NewsItem['kind'], notify: NotifySettings) => (kind === 'm
 
 /**
  * 알림 2·3 · 앱을 보고 있을 때 위에서 잠깐 보이는 새 소식.
- * 앱을 닫아 둔 동안의 소식은 서버 푸시로 온다. 그 푸시를 받을 폰도 여기서 등록한다.
+ * 앱을 닫아 둔 동안의 소식은 서버 푸시로 온다. 그 폰은 PushRegistrar가 등록한다.
  */
 export function NewsBanner() {
   const repos = useRepositories();
-  const { userId } = useAuth();
   const insets = useSafeAreaInsets();
   // 연결 화면과 삭제 취소 화면에서는 보여 주지 않는다
   const pathname = usePathname();
@@ -44,8 +41,6 @@ export function NewsBanner() {
       syncReminders(repos).catch(() => undefined);
       const { news, notify } = await loadNews(repos, Date.now(), today());
       if (!alive) return;
-      // 인터넷이 없어 실패하면 다음 확인 때 다시 한다
-      syncPushDevice(userId, notify).catch(() => undefined);
       const before = known.current;
       known.current = new Set([...(before ?? []), ...news.map((n) => n.id)]);
       // 앱을 켤 때 이미 있던 소식은 알림함에서 본다
@@ -58,15 +53,12 @@ export function NewsBanner() {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') run();
     });
-    // 드물게 폰의 푸시 토큰이 바뀐다. 웹에는 푸시가 없다
-    const tokenSubscription = Platform.OS === 'web' ? undefined : Notifications.addPushTokenListener(onDeviceToken);
     return () => {
       alive = false;
       clearInterval(timer);
       subscription.remove();
-      tokenSubscription?.remove();
     };
-  }, [repos, userId]);
+  }, [repos]);
 
   useEffect(() => {
     if (!item) return;

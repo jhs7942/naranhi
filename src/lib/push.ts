@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { registerPushDevice, unregisterPushDevice } from '@/data/supabase/pushDevices';
 import type { NotifySettings } from '@/data/types';
 import { supabase } from './supabase';
 
@@ -9,7 +10,7 @@ import { supabase } from './supabase';
  * 서버 푸시를 받을 폰을 등록하고 해제한다.
  * 상대가 남긴 소식(새 기록·하트·보고 싶어·연결 해제)은 앱이 꺼져 있어도 서버가 이 폰으로 보낸다.
  * 일정·기념일은 폰이 스스로 울리므로 reminders.ts가 맡는다.
- * 서버 쪽 표와 함수: docs/sql/2026-12-27-push-devices.sql
+ * 여기서는 순서와 시점만 정하고, 서버 호출은 data/supabase/pushDevices.ts가 한다.
  */
 
 /** 안드로이드 알림 채널. 서버가 푸시를 보낼 때 같은 이름을 쓴다 */
@@ -50,8 +51,7 @@ export function syncPushDevice(userId: string | undefined, notify: NotifySetting
     if (turn !== leaves) return;
     // 등록 도중 앱이 꺼져도 로그아웃할 때 지울 수 있게 먼저 적어 둔다
     await AsyncStorage.setItem(KEY_TOKEN, token);
-    const { error } = await client.rpc('register_push_device', { p_token: token, p_platform: Platform.OS, p_miss: miss, p_entry: entry, p_heart: heart });
-    if (error) throw error;
+    await registerPushDevice(client, token, Platform.OS, notify);
     if (turn === leaves) registered = next;
   });
 }
@@ -90,8 +90,7 @@ export function leavePushDevice(signOut: () => Promise<void>): Promise<void> {
 
 async function removeDevice(token: string): Promise<boolean> {
   if (!supabase) return false;
-  const { error } = await supabase.rpc('unregister_push_device', { p_token: token });
-  if (error) return false;
+  await unregisterPushDevice(supabase, token);
   await AsyncStorage.removeItem(KEY_TOKEN);
   return true;
 }
