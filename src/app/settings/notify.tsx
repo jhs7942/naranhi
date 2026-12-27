@@ -1,11 +1,13 @@
 import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/auth/AuthProvider';
 import { useToast } from '@/components/Toast';
 import { ScreenHeader } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { NotifySettings } from '@/data/types';
 import { withParticle } from '@/lib/korean';
+import { syncPushDevice } from '@/lib/push';
 import { requestNotifyPermission, syncReminders } from '@/lib/reminders';
 import { colors, text } from '@/theme/tokens';
 
@@ -16,6 +18,7 @@ const OFF = '#aeaeae';
 /** 설정 4 · 알림. 이 기기에만 적용된다 */
 export default function NotifyScreen() {
   const repos = useRepositories();
+  const { userId } = useAuth();
   const toast = useToast();
   const { data, setData } = useQuery(async (r) => {
     const [couple, notify] = await Promise.all([r.couple.getCouple(), r.settings.getNotify()]);
@@ -38,6 +41,8 @@ export default function NotifyScreen() {
       await repos.settings.setNotify(notify);
       if (on && !(await requestNotifyPermission())) toast('휴대폰 설정에서 알림을 허용해 주세요');
       await syncReminders(repos);
+      // 서버에 바로 못 알려도 기기에는 저장됐다. NewsBanner가 다시 보낸다
+      syncPushDevice(userId, notify).catch(() => undefined);
     } catch {
       setData(data);
       toast('저장하지 못했어요. 다시 시도해 주세요.');

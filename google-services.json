@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "105354127087",
+    "project_id": "play-console-mcp-493504",
+    "storage_bucket": "play-console-mcp-493504.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:105354127087:android:fed2edf7142b7cc8401d1a",
+        "android_client_info": {
+          "package_name": "com.jhs7942.naranhi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCmrfqSyAZHOm8wN9y-D_xnOObbtcortRM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
