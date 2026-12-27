@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - DB·로그인: Supabase. 카카오·구글·네이버·애플 로그인과 임시 계정을 쓴다.
   - 로컬 저장: AsyncStorage. 일기·사진은 outbox와 한 번에 쓰고 서버로 올린다. `expo-sqlite`는 로그인 세션 보관에만 쓴다.
   - 사진: Supabase Storage의 `photos` 버킷
-  - 알림: 일정 알림은 기기 로컬 알림이다. 서버 푸시는 아직 없다.
+  - 알림: 일정·기념일은 기기 로컬 알림이다. 상대가 남긴 소식은 서버 푸시(`send-push` 함수)로 보낸다. 실제 폰 수신은 앱 1.0.3 빌드 뒤에 확인한다.
 
 **구현된 화면과 피그마 노드**
 - 홈: 36:2, 58:2, 42:2 / D-2 이스터에그: 68:5, 67:2
@@ -132,7 +132,7 @@ npx expo install <패키지>       # 패키지 추가는 항상 이것으로 (SD
   - `assets/figma/`: 피그마에서 추출한 SVG
   - `assets/icons/`: 피그마에 에셋이 없어 직접 그린 보완 아이콘
   - `assets/mock/`: 목업 사진
-- `docs/sql/` → 서버 변경 SQL. `supabase/functions/` → 네이버 로그인용 함수.
+- `docs/sql/` → 서버 변경 SQL. `supabase/functions/` → 네이버 로그인용 함수(`naver-userinfo`), 푸시 발송 함수(`send-push`).
 
 ## 설계 원칙 · 리뷰 · 실수 기록
 
@@ -174,7 +174,7 @@ npx expo install <패키지>       # 패키지 추가는 항상 이것으로 (SD
 
 `README.md`의 TODO가 기준이다.
 - 일기장 볼륨키 장 넘기기 (네이티브 모듈 필요)
-- 서버 푸시 (지금 "보고 싶어"는 앱 안 소식으로만 전달)
+- 서버 푸시: 앱 1.0.3을 빌드해 두 폰에서 수신 확인 (서버와 등록 코드는 완료)
 - 홈 화면 위젯
 - 프로필 사진
 - 보관함에서 네컷 찾기
