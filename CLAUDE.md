@@ -105,6 +105,7 @@ npx expo install <패키지>       # 패키지 추가는 항상 이것으로 (SD
 - `src/data/supabase/` → 실제 구현.
   - `supabaseRepositories.ts`: 커플·일기·사진. 일기, 하트, 사진 추가는 outbox로 올리고, 글귀·별표·사진 삭제는 서버에 바로 쓴다.
   - `supabaseShared.ts`: 일정·위시리스트·알림. 서버를 못 읽으면 기기에 저장한 목록을 보여 주고, 쓰기는 인터넷이 필요하다.
+  - `pushDevices.ts`: 푸시를 받을 폰의 등록·해제 호출. 순서와 시점은 `src/lib/push.ts`가 정한다.
 - `src/data/mock/` → 목업 구현.
   - `seed.ts`
     - 피그마 문구 그대로의 시드 데이터

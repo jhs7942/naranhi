@@ -6,6 +6,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { trackSignUpOnce } from '@/lib/analytics';
+import { leavePushDevice } from '@/lib/push';
 import { cancelReminders } from '@/lib/reminders';
 import { supabase } from '@/lib/supabase';
 
@@ -75,9 +76,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    if (supabase) {
-      const { error } = await supabase.auth.signOut({ scope: 'local' });
-      if (error) throw error;
+    const client = supabase;
+    if (client) {
+      await leavePushDevice(async () => {
+        const { error } = await client.auth.signOut({ scope: 'local' });
+        if (error) throw error;
+      });
     }
     // 로그아웃한 사람의 일정 알림이 울리지 않게 한다
     await cancelReminders().catch(() => undefined);

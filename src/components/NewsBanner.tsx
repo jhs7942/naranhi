@@ -21,7 +21,7 @@ const isMuted = (kind: NewsItem['kind'], notify: NotifySettings) => (kind === 'm
 
 /**
  * 알림 2·3 · 앱을 보고 있을 때 위에서 잠깐 보이는 새 소식.
- * 앱을 닫아 둔 동안의 푸시 알림은 서버 준비가 필요해 아직 없다.
+ * 앱을 닫아 둔 동안의 소식은 서버 푸시로 온다. 그 폰은 PushRegistrar가 등록한다.
  */
 export function NewsBanner() {
   const repos = useRepositories();

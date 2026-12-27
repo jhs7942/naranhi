@@ -13,6 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { NewsBanner, NotificationOpener } from '@/components/NewsBanner';
+import { PushRegistrar } from '@/components/PushRegistrar';
 import { ToastProvider } from '@/components/Toast';
 import { DataProvider, useRepositories } from '@/data/DataProvider';
 import { nextConnectStep } from '@/lib/connectFlow';
@@ -128,6 +129,7 @@ function RootStack() {
       </Stack>
       {needsLogin ? null : <NewsBanner />}
       {needsLogin || Platform.OS === 'web' ? null : <NotificationOpener />}
+      {needsLogin || Platform.OS === 'web' ? null : <PushRegistrar />}
     </>
   );
 }
