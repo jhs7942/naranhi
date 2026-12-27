@@ -10,12 +10,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **스택**: Expo SDK 58, React Native 0.88, React 19, TypeScript, Expo Router(라우트는 `src/app`)
   - React Compiler와 typed routes를 켜 두었다.
 - **실행 방식**: Expo Go는 쓰지 않고 development build로 실행한다.
-- **현재 상태**: 목업 데이터로 핵심 탭 화면만 이식했다. 백엔드는 아직 없다.
-- **백엔드 방향** (미정, 검토 중):
-  - DB: Supabase가 Firebase보다 우선
-  - 로컬 저장: SQLite에 저장하면서 같은 트랜잭션으로 outbox에 넣는다
-  - 사진: S3 + CloudFront
-  - 푸시: Expo Push
+- **현재 상태**: Supabase에 연결돼 있다. 로그인, 커플 연결, 일기·사진·일정·위시리스트가 실제 서버로 동작한다.
+  - `.env.local`에 `EXPO_PUBLIC_SUPABASE_URL`과 `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`가 없으면 로그인 없이 목업 데이터로 동작한다.
+- **백엔드**
+  - DB·로그인: Supabase. 카카오·구글·네이버·애플 로그인과 임시 계정을 쓴다.
+  - 로컬 저장: AsyncStorage. 일기·사진은 outbox와 한 번에 쓰고 서버로 올린다. `expo-sqlite`는 로그인 세션 보관에만 쓴다.
+  - 사진: Supabase Storage의 `photos` 버킷
+  - 알림: 일정 알림은 기기 로컬 알림이다. 서버 푸시는 아직 없다.
 
 **구현된 화면과 피그마 노드**
 - 홈: 36:2, 58:2, 42:2 / D-2 이스터에그: 68:5, 67:2
@@ -31,8 +32,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - 네컷 masonry: 77:2
   - 78:2는 참고 보드라 구현 대상이 아니다
 - 일정: 8:2, 38:2, 84:2
+- 그 밖에 구현된 화면: 로그인(온보딩 포함), 커플 연결(`connect/`), 설정(`settings/`), 소식, 사진·이야기·일정·위시 상세, 계정 복구, 약관·개인정보 처리방침
 
-**범위 밖**: 온보딩, 커플 연결, 설정, 위젯, 로고.
+**아직 없는 것**: 홈 화면 위젯(메뉴만 있고 "준비 중" 안내가 뜬다).
 
 ## 명령어
 
@@ -47,7 +49,15 @@ npx expo install <패키지>       # 패키지 추가는 항상 이것으로 (SD
 
 테스트 러너는 아직 없다. 테스트가 필요해지면 도입 여부를 먼저 묻는다.
 
-## 이 PC 환경
+## 배포
+
+- `main`에 머지하면 앱 업데이트(OTA)가 `preview` 채널로 자동 발행된다. 문서(`docs/`, `*.md`)와 `.github/`만 바뀌면 발행하지 않는다.
+- 네이티브가 바뀌는 PR은 `app.json`의 `version`을 올려야 `ota-safety` 검사를 통과한다.
+- PR마다 린트, 타입 검사, sfe-reviewer 리뷰가 돈다. 드래프트와 Dependabot PR은 리뷰를 건너뛴다.
+
+## 사용자 PC 환경 (Windows)
+
+클라우드 세션(Linux)에는 이 절의 경로·PATH 설정이 해당하지 않는다. `npm ci` 후 바로 명령을 쓴다.
 
 - Node, Git, gh는 `%LOCALAPPDATA%\Programs` 아래에 포터블로 설치돼 있다.
   - 경로: `nodejs`, `Git\cmd`, `gh\bin`
@@ -76,31 +86,38 @@ npx expo install <패키지>       # 패키지 추가는 항상 이것으로 (SD
 
 ## 아키텍처
 
-화면은 데이터 출처를 모르고 Repository 인터페이스만 쓴다. 백엔드를 붙일 때는 `src/data` 안쪽만 교체한다.
+화면은 데이터 출처를 모르고 Repository 인터페이스만 쓴다. 서버 연동을 바꿀 때는 `src/data` 안쪽만 고친다.
 
 - `src/app/` → 라우트. 다른 코드는 두지 않는다.
   - `(tabs)/`: `index` 홈, `records`, `album`, `schedule`. 탭바는 `expo-router/js-tabs`에 커스텀 `TabBar`를 붙였다.
-  - 스택 화면: `compose`(작성기, fullScreenModal), `record/[date]`(기록 상세), `diary-book`(일기장 넘김).
+  - 스택 화면: `compose`(작성기, fullScreenModal), `record/[date]`(기록 상세), `diary-book`(일기장 넘김) 등. 전체 목록은 `_layout.tsx`에 있다.
+  - 바텀시트(`wish-goal`, `schedule-add`, `photo-caption`)는 투명 모달로 띄운다.
+  - 로그인 여부에 따른 화면 분기는 `_layout.tsx`의 `Stack.Protected`가 맡는다.
   - 검증용 쿼리
     - 홈 `?demo=empty|portrait|landscape`
     - 일정 `?date=YYYY-MM-DD`
     - 일기장 `?date=`
 - `src/data/types.ts` → 도메인 타입.
-  - 사진은 `width`/`height`를 저장한다. 홈 추억 카드의 가로·세로 레이아웃을 이 값으로 고른다.
+  - 사진은 `width`/`height`를 저장한다. 홈 추억 카드가 이 값으로 원본 비율을 맞춘다.
   - 일기는 `syncState: 'synced' | 'pending'`을 가진다.
 - `src/data/repositories.ts` → Repository 인터페이스
-  - Couple, Diary, Photo, Schedule, Wishlist, SettingsStore
+  - Couple, Diary, Photo, Schedule, Notice, Wishlist, SettingsStore
+- `src/data/supabase/` → 실제 구현.
+  - `supabaseRepositories.ts`: 커플·일기·사진. 일기, 하트, 사진 추가는 outbox로 올리고, 글귀·별표·사진 삭제는 서버에 바로 쓴다.
+  - `supabaseShared.ts`: 일정·위시리스트·알림. 서버를 못 읽으면 기기에 저장한 목록을 보여 주고, 쓰기는 인터넷이 필요하다.
 - `src/data/mock/` → 목업 구현.
   - `seed.ts`
     - 피그마 문구 그대로의 시드 데이터
     - 목업 "오늘" = 2026-12-03, 처음 만난 날 = 2025-03-15
   - `mockRepositories.ts`
     - 일기 저장은 로컬 우선이다. AsyncStorage의 `naranhi/diary/localEntries`에 쓰면서 `naranhi/sync/outbox`에도 한 번에 넣는다.
-    - SQLite 트랜잭션과 outbox 전송은 TODO다.
+    - 목업은 서버로 보내지 않는다. 실제 전송은 `supabase/` 구현에 있다.
     - 사진첩 테마는 `naranhi/settings/albumTheme`에 저장한다.
-- `src/data/DataProvider.tsx` → `useRepositories()`, `useQuery(load, deps)`.
+- `src/data/DataProvider.tsx` → `useRepositories()`, `useQuery(load, deps)`. 로그인돼 있으면 Supabase 구현을, 아니면 목업 구현을 넣어 준다.
+- `src/data/changes.ts` → 동기화가 끝나면 `useQuery`가 다시 불러오게 알린다.
+- `src/auth/AuthProvider.tsx` → 로그인 상태(`mock`, `loading`, `signedOut`, `signedIn`).
 - `src/lib/date.ts` → 날짜 계산과 표기.
-  - `today()`는 목업 날짜를 돌려준다.
+  - `today()`는 Supabase가 설정돼 있으면 기기의 오늘, 목업 모드면 2026-12-03을 돌려준다.
   - 시각 표기는 KST(UTC+9) 기준이다.
   - 날짜 로직은 여기에 모은다.
 - `src/theme/tokens.ts` → 색·폰트·그림자·레이아웃 토큰.
@@ -114,18 +131,21 @@ npx expo install <패키지>       # 패키지 추가는 항상 이것으로 (SD
   - `assets/figma/`: 피그마에서 추출한 SVG
   - `assets/icons/`: 피그마에 에셋이 없어 직접 그린 보완 아이콘
   - `assets/mock/`: 목업 사진
+- `docs/sql/` → 서버 변경 SQL. `supabase/functions/` → 네이버 로그인용 함수.
 
 ## 설계 원칙 · 리뷰 · 실수 기록
 
 - 설계 판단 기준: `docs/sustainable-frontend.md`
   - 원칙: 미리 예측하지 않기, 진실의 원천은 하나, 계산과 부수 효과 분리
   - 나란히 폴더 구조와 대응표도 이 문서에 있다.
-- 리뷰: `.claude/agents/sfe-reviewer.md`
-  - 기능 구현을 마친 뒤 커밋 전에 쓰는 설계 리뷰어다.
-  - 지적만 하고 코드는 고치지 않는다.
+- 디자인 판단 기준: `docs/design-direction.md`
+- 리뷰: `.claude/agents/`. 모두 지적만 하고 코드나 피그마는 고치지 않는다.
+  - `sfe-reviewer`: 설계 리뷰. 기능 구현을 마친 뒤 커밋 전에 쓴다.
+  - `ux-reviewer`: 반응·렌더링 성능·캐시 리뷰. 기능 구현을 마친 뒤 커밋 전에 쓴다.
+  - `ai-look-reviewer`: 피그마 화면이 AI가 만든 템플릿처럼 보이는지 검사한다.
 - 실수 기록: `docs/gotchas.md`
   - 같은 실수를 반복하지 않도록 작업 전에 훑는다.
-  - 사용자가 교정하면 `.claude/hooks/gotcha-*.mjs` 훅(`settings.json`의 UserPromptSubmit·Stop에 등록)이 기록을 요구한다.
+  - 사용자의 교정을 감지해 기록을 요구하는 훅 스크립트(`.claude/hooks/gotcha-*.mjs`)가 있지만, 저장소의 `.claude/settings.json`에는 등록돼 있지 않다. 훅이 돌지 않으면 교정받았을 때 직접 기록한다.
   - 내 실수였으면 `node .claude/hooks/gotcha-add.mjs --title … --situation … --cause … --fix …`로 남긴다.
   - 요구가 바뀐 것뿐이면 `--skip "사유"`로 넘긴다.
 
@@ -146,20 +166,19 @@ npx expo install <패키지>       # 패키지 추가는 항상 이것으로 (SD
   - 피그마 MCP를 쓸 때는 `create_session`을 먼저 호출한다.
   - `use_figma` 전에는 figma-use 스킬을, `get_design_context` 전에는 figma-design-to-code 스킬을 읽는다.
 - 화면별 치수·토큰·문구 스펙은 `docs/figma-notes.md`에 정리돼 있다. 화면 작업 전에 먼저 읽는다.
-- 폰트: Noto Sans KR, Gowun Batang, Nanum Pen Script, IBM Plex Mono.
+- 폰트: Noto Sans KR, Gowun Batang, Nanum Pen Script, IBM Plex Mono, Cousine(초대 코드).
   - 모두 `@expo-google-fonts` 패키지라 대체 폰트가 없다.
 
 ## 진행 상황 · TODO
 
 `README.md`의 TODO가 기준이다.
 - 일기장 볼륨키 장 넘기기 (네이티브 모듈 필요)
-- 사진 첨부·업로드
-- outbox 동기화
-- "보고 싶어" 푸시
-- 실제 백엔드 Repository
+- 서버 푸시 (지금 "보고 싶어"는 앱 안 소식으로만 전달)
+- 홈 화면 위젯
+- 프로필 사진
+- 보관함에서 네컷 찾기
 
 피그마에 디자인이 없어 최소 스타일로만 만든 화면:
-- 위시리스트 목록
 - 사진첩 테마 선택 메뉴
 
 ## Skill routing
