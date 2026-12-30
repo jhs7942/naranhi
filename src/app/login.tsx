@@ -23,7 +23,7 @@ const SLIDES = [
   { title: '서로의 일기를 공유해요', body: '말 못한 한마디를\n전해보는건 어떨까요?', image: require('@/assets/figma/onboarding-2.png') },
   { title: '즐거웠던 추억을 모아봐요', body: '필름, 폴라로이드, 인생 네컷으로\n모아봐요', image: require('@/assets/figma/onboarding-3.png') },
   { title: '다음을 기다려봐요', body: '우리의 약속을\n사진과 함께 담아봐요', image: require('@/assets/figma/onboarding-4.png') },
-  { title: '언제나 서로를 느껴요', body: '소중한 추억을\n홈 화면에 꺼내둘 수 있어요.', image: require('@/assets/figma/onboarding-5.png') },
+  { title: '언제나 서로를 느껴요', body: '소중한 추억을\n언제든 꺼내볼 수 있어요.', image: require('@/assets/figma/onboarding-5.png') },
 ];
 
 /** 온보딩 1~5. 소개를 옆으로 넘겨 보고, 로그인 버튼은 아래에 늘 있다 */
