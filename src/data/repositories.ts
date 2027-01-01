@@ -7,6 +7,8 @@ import type {
   Invite,
   InvitePreview,
   InviteStatus,
+  LeagueDivision,
+  LeagueState,
   MemberId,
   NewDiaryEntry,
   NewPhoto,
@@ -112,6 +114,18 @@ export interface WishlistRepository {
   remove(selection: WishSelection): Promise<void>;
 }
 
+/** 주간 리그. 점수와 순위는 서버가 매기고 앱은 읽기만 한다 */
+export interface LeagueRepository {
+  getLeague(): Promise<LeagueState>;
+  /** 별명을 하나 뽑는다. 직접 쓸 수는 없다 */
+  drawNickname(): Promise<string>;
+  join(division: LeagueDivision, nickname: string): Promise<void>;
+  /** 그만둔다. 별명, 점수, 지난 결과가 모두 지워진다 */
+  leave(): Promise<void>;
+  /** 지난주 결과를 봤다고 이 기기에 적는다 */
+  markResultSeen(weekStart: DateKey): Promise<void>;
+}
+
 /** 기기 로컬 설정. 서버와 동기화하지 않는다. */
 export interface SettingsStore {
   getAlbumTheme(): Promise<AlbumTheme>;
@@ -132,5 +146,6 @@ export interface Repositories {
   schedule: ScheduleRepository;
   wishlist: WishlistRepository;
   notices: NoticeRepository;
+  league: LeagueRepository;
   settings: SettingsStore;
 }

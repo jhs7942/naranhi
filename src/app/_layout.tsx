@@ -105,6 +105,9 @@ function RootStack() {
           <Stack.Screen name="event/[id]" />
           <Stack.Screen name="wish/[id]" />
           <Stack.Screen name="news" />
+          <Stack.Screen name="league/index" />
+          <Stack.Screen name="league/rules" />
+          <Stack.Screen name="league/result" />
           <Stack.Screen name="restore" options={{ gestureEnabled: false }} />
           <Stack.Screen name="settings/index" />
           <Stack.Screen name="settings/profile" />

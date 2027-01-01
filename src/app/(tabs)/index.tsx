@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LeagueHomeRow } from '@/components/league/LeagueHomeRow';
 import { BURST_MS, BURST_SIZE, SentHeartBurst } from '@/components/SentHeartBurst';
 import { Icon, IconButton } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
@@ -104,6 +105,8 @@ export default function HomeScreen() {
         <View style={{ zIndex: 2 }} onLayout={(e) => setDdayHeight(e.nativeEvent.layout.height)}>
           <DDaySection count={dayCount(couple.startDate, now)} nextMeet={meet} today={now} onPressMeet={() => setShowEgg((v) => !v)} />
         </View>
+
+        <LeagueHomeRow />
 
         {memory ? <MemorySection photo={memory} couple={couple} onShuffle={showAnother} /> : <EmptyMemory />}
 

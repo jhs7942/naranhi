@@ -6,6 +6,7 @@ import { isCaptionLocked } from '@/lib/caption';
 import { toggleHeartedBy } from '@/lib/heart';
 import { byDate, kindOfColor } from '@/lib/schedule';
 
+import { createMockLeague } from './mockLeague';
 import { couple as seedCouple, MOCK_TODAY, seedEntries, seedEvents, seedNotices, seedPhotos, seedWishes } from './seed';
 
 const KEY_LOCAL_ENTRIES = 'naranhi/diary/localEntries';
@@ -266,6 +267,7 @@ export function createMockRepositories(): Repositories {
     schedule: createSchedule(),
     wishlist: createWishlist(),
     notices: { listNotices: async () => seedNotices, sendMiss: async () => {} },
+    league: createMockLeague(async () => (await readJson<DiaryEntry[]>(KEY_LOCAL_ENTRIES, [])).length > 0),
     settings: createSettingsStore(),
   };
 }

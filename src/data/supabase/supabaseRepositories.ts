@@ -10,6 +10,7 @@ import { emitDataChanged } from '../changes';
 import { createSettingsStore } from '../mock/mockRepositories';
 import { applyEntryEdit, type Repositories } from '../repositories';
 import type { Couple, DateKey, DiaryEntry, FourCutLayout, InviteStatus, Member, MemberId, NewDiaryEntry, Photo, PhotoKind } from '../types';
+import { createSupabaseLeague } from './supabaseLeague';
 import { createSupabaseShared } from './supabaseShared';
 
 /** 앱의 두 자리. 커플에 먼저 들어온 사람이 첫 자리다 */
@@ -652,6 +653,7 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
     schedule: shared.schedule,
     wishlist: shared.wishlist,
     notices: shared.notices,
+    league: createSupabaseLeague(client, userId),
     settings: createSettingsStore(userId),
   };
 }

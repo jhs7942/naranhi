@@ -233,3 +233,50 @@ export interface AccountDeletion {
   /** 완전히 지워지는 날 */
   scheduledFor: DateKey;
 }
+
+/** 여자친구 리그 / 남자친구 리그 */
+export type LeagueDivision = 'girlfriend' | 'boyfriend';
+/** 이대로 끝나면 승급 / 유지 / 강등. 서버가 정해 준다 */
+export type LeagueZone = 'up' | 'stay' | 'down';
+
+/** 남에게 보이는 것은 이 값뿐이다 */
+export interface LeagueRow {
+  place: number;
+  nickname: string;
+  points: number;
+  zone: LeagueZone;
+  isMe: boolean;
+}
+
+export interface LeagueResult {
+  /** 결과가 나온 주의 월요일 */
+  weekStart: DateKey;
+  outcome: LeagueZone;
+  /** 그 주에 겨룬 등급. TIERS의 자리 번호 */
+  tier: number;
+  place: number;
+  points: number;
+  /** 기록한 날 수 */
+  days: number;
+  /** 승급까지 모자란 점수. 승급한 사람이 없으면 null */
+  short: number | null;
+}
+
+export interface League {
+  division: LeagueDivision;
+  nickname: string;
+  /** TIERS의 자리 번호 */
+  tier: number;
+  /** 이번 주 월요일 */
+  weekStart: DateKey;
+  /** 월요일 오전 9시 전이라 지난주 결과를 아직 정하지 않았다 */
+  settling: boolean;
+  today: { wrote: boolean; withPhoto: boolean; hearted: boolean };
+  /** 점수 높은 순. 이번 주 첫 기록 전이면 비어 있다 */
+  rows: LeagueRow[];
+  /** 지난주에 겨뤘으면 그 결과 */
+  lastResult: LeagueResult | null;
+}
+
+/** unavailable: 서버에 리그가 아직 없다. 화면은 리그를 숨긴다 */
+export type LeagueState = { status: 'unavailable' } | { status: 'notJoined' } | { status: 'joined'; league: League; resultSeen: boolean };
