@@ -78,6 +78,18 @@ export const icons = {
   triRight: require('@/assets/icons/tri-right.svg'),
   caretUpWhite: require('@/assets/icons/caret-up-white.svg'),
   caretDownWhite: require('@/assets/icons/caret-down-white.svg'),
+  // 홈 (크림색 노트). 선이 밝은 색이라 쓸 때 tint로 색을 정한다
+  noteBell: require('@/assets/icons/note-bell.svg'),
+  noteSettings: require('@/assets/icons/note-settings.svg'),
+  noteBinder: require('@/assets/icons/note-binder.svg'),
+  noteFilm: require('@/assets/icons/note-film.svg'),
+  noteShuffle: require('@/assets/icons/note-shuffle.svg'),
+  noteHome: require('@/assets/icons/note-home.svg'),
+  noteRecord: require('@/assets/icons/note-record.svg'),
+  notePencil: require('@/assets/icons/note-pencil.svg'),
+  noteAlbum: require('@/assets/icons/note-album.svg'),
+  noteSchedule: require('@/assets/icons/note-schedule.svg'),
+  noteHeart: require('@/assets/icons/note-heart.svg'),
 } as const;
 
 export type IconName = keyof typeof icons;

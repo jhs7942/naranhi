@@ -1,52 +1,63 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { IconName } from '@/components/icons';
 import { LeagueHomeRow } from '@/components/league/LeagueHomeRow';
-import { BURST_MS, BURST_SIZE, SentHeartBurst } from '@/components/SentHeartBurst';
-import { Icon, IconButton } from '@/components/ui';
+import { Icon } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
-import type { Couple, DateKey, Photo, ScheduleEvent } from '@/data/types';
-import { dayCount, fmt, meetDDay, nextMeet, today } from '@/lib/date';
+import type { Couple, DateKey, DiaryEntry, Photo } from '@/data/types';
+import { dayCount, fmt, today, weekday } from '@/lib/date';
 import { pickMemory } from '@/lib/memory';
 import { loadNews } from '@/lib/news';
-import { useSendMiss } from '@/lib/useSendMiss';
-import { colors, shadows, text } from '@/theme/tokens';
+import { colors, layout, shadows, text } from '@/theme/tokens';
 
 type Demo = 'empty' | 'portrait' | 'landscape' | undefined;
-type MemoryStyle = 'polaroid' | 'film';
+type MemoryStyle = 'binder' | 'film';
+type Size = { width: number; height: number };
 const HOME_STYLE_KEY = 'naranhi.home.memoryStyle';
 
-/** '보고 싶어' 말풍선이 D-day 아래 12만큼 겹쳐 나온다 */
-const POPOVER_OVERLAP = 12;
-/** 보낸 하트의 가운데 위치: 오른쪽에서 64.5, 말풍선 자리 위쪽에서 24.5 (피그마 49 크기 하트 기준) */
-const HEART_RIGHT = 64.5;
-const HEART_TOP = 24.5;
-/** 폴라로이드 흰 테두리: 위와 양옆, 글귀가 들어가는 아래 */
-const FRAME = 14;
-const FRAME_BOTTOM = 72;
+const FILM_SIDE = 10;
 const FILM_TOP = 42;
 const FILM_BOTTOM = 58;
 
+/** 노트 속지 (피그마 341x477). 폭에 맞춰 커지고, 화면이 낮으면 높이만 줄어든다 */
+const PAGE_RATIO = 477 / 341;
+const PAGE_MIN_HEIGHT = 340;
+const PAGE_LEFT = 34;
+const PAGE_RIGHT = 21;
+/** 날짜 줄 높이와 사진 흰 테두리 */
+const PAGE_HEAD = 78;
+const PRINT_BORDER = 5;
+/** 사진 아래 여백, 글쓴이 줄, 글 한 줄, 속지 맨 아래 여백 */
+const PRINT_GAP = 16;
+const AUTHOR_HEIGHT = 28;
+const LINE_HEIGHT = 26;
+const PAGE_BOTTOM = 18;
+/** 사진이 아무리 길어도 글 세 줄 자리는 남긴다 */
+const MIN_LINES = 3;
+
 export default function HomeScreen() {
-  // ?demo=empty|portrait|landscape : 피그마 화면별(홈 1 / 세로 사진 / 가로 사진) 확인용
+  // ?demo=empty|portrait|landscape : 빈 화면 / 세로 사진 / 가로 사진 확인용
   const { demo } = useLocalSearchParams<{ demo?: Demo }>();
-  const [sendMiss] = useSendMiss();
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
   const now = today();
 
   // 이번에 보여 준 추억들. 마지막이 지금 화면에 있는 사진이다
   const [seenIds, setSeenIds] = useState<string[]>([]);
   const { data, reload, refresh } = useQuery(async (r) => {
-    const [couple, events, photos] = await Promise.all([r.couple.getCouple(), r.schedule.listEvents(), r.photos.listPhotos()]);
+    const [couple, entries, photos] = await Promise.all([r.couple.getCouple(), r.diary.listEntries(), r.photos.listPhotos()]);
     // 다시 불러와도 보고 있던 사진은 그대로 둔다. 처음이거나 그 사진이 지워졌을 때만 새로 고른다
     const first = pickMemory(photos);
     setSeenIds((seen) => (photos.some((p) => p.id === seen.at(-1)) ? seen : first ? [first.id] : []));
-    return { couple, events, photos };
+    return { couple, entries, photos };
   });
-  // 한줄쓰기·일정 추가에서 돌아오면 새 내용 반영
+  // 쓰기·글귀 쓰기에서 돌아오면 새 내용 반영
   useFocusEffect(useCallback(() => reload(), [reload]));
 
   // 종 아이콘의 안 읽은 표시. 홈 화면이 늦게 뜨지 않게 따로 불러온다
@@ -63,21 +74,23 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
-  const [showEgg, setShowEgg] = useState(false);
-  const [ddayHeight, setDdayHeight] = useState(0);
-  const [showHeart, setShowHeart] = useState(false);
+  // 사진첩의 테마와 별개로 홈에서 마지막으로 본 형식을 기억한다
+  const [format, setFormat] = useState<MemoryStyle>();
   useEffect(() => {
-    if (!showHeart) return;
-    const timer = setTimeout(() => setShowHeart(false), BURST_MS);
-    return () => clearTimeout(timer);
-  }, [showHeart]);
+    AsyncStorage.getItem(HOME_STYLE_KEY)
+      .then((saved) => setFormat((current) => current ?? (saved === 'film' ? 'film' : 'binder')))
+      .catch(() => setFormat((current) => current ?? 'binder'));
+  }, []);
+  const selectFormat = (next: MemoryStyle) => {
+    setFormat(next);
+    AsyncStorage.setItem(HOME_STYLE_KEY, next).catch(() => undefined);
+  };
 
-  if (!data) return <SafeAreaView edges={['top']} style={styles.screen} />;
-  const { couple, events, photos } = data;
+  // 보기 선택 줄 아래부터 떠 있는 탭 바 위까지 남은 공간
+  const [area, setArea] = useState<Size>({ width: 0, height: 0 });
+
+  const photos = data?.photos ?? [];
   const memory = demo ? findDemo(photos, demo) : photos.find((p) => p.id === seenIds.at(-1));
-  // 여러 날 일정은 마지막 날까지 '다음 만남'으로 본다
-  const meet = nextMeet(events, now);
-
   const showAnother = () => {
     const next = pickMemory(photos, seenIds);
     if (!next) return;
@@ -86,49 +99,55 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      {/* 바탕이 어두운 홈에서만 상태바 글자를 밝게 한다 */}
+      {focused ? <StatusBar style="light" /> : null}
+      <Image source={require('@/assets/home/ground.jpg')} style={StyleSheet.absoluteFill} contentFit="cover" />
       <View style={styles.header}>
-        <Text style={text('medium', 15, 21, colors.text2)}>{fmt.longDay(now)}</Text>
-        <View style={styles.headerIcons}>
-          <View>
-            <IconButton icon="bell" label={hasNews ? '알림, 안 읽은 소식 있음' : '알림'} box={24} onPress={() => router.push('/news')} />
-            {hasNews ? <View style={styles.newsDot} /> : null}
-          </View>
-          <IconButton icon="settings" label="설정" box={24} onPress={() => router.push('/settings')} />
+        <View style={styles.brand}>
+          <Text style={text('batangBold', 27, 36, colors.note.cream, { letterSpacing: -0.46 })}>나란히</Text>
+          <Image source={require('@/assets/home/hearts.svg')} style={styles.hearts} />
+        </View>
+        <View style={styles.row}>
+          <HeaderButton icon="noteBell" label={hasNews ? '알림, 안 읽은 소식 있음' : '알림'} dot={hasNews} onPress={() => router.push('/news')} />
+          <HeaderButton icon="noteSettings" label="설정" onPress={() => router.push('/settings')} />
         </View>
       </View>
 
-      <ScrollView
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.gray} />}>
-        <View style={{ zIndex: 2 }} onLayout={(e) => setDdayHeight(e.nativeEvent.layout.height)}>
-          <DDaySection count={dayCount(couple.startDate, now)} nextMeet={meet} today={now} onPressMeet={() => setShowEgg((v) => !v)} />
+      <View style={styles.views}>
+        <View style={[styles.row, { gap: 20 }]} accessibilityRole="radiogroup" accessibilityLabel="추억 보기">
+          <ViewOption icon="noteBinder" label="바인더" checked={format === 'binder'} onPress={() => selectFormat('binder')} />
+          <ViewOption icon="noteFilm" label="필름" checked={format === 'film'} onPress={() => selectFormat('film')} />
         </View>
+        {memory ? (
+          <Pressable accessibilityRole="button" onPress={showAnother} style={({ pressed }) => [styles.view, pressed && { opacity: 0.6 }]}>
+            <Icon name="noteShuffle" size={17} tint={colors.note.creamDim} />
+            <Text style={text('regular', 13, 20, colors.note.creamDim)}>다른 추억</Text>
+          </Pressable>
+        ) : null}
+      </View>
 
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(insets.bottom, layout.noteBarGap) + layout.noteBarHeight + 12 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.note.creamDim} />}>
+        <View style={styles.area} onLayout={(e) => setArea({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+          {/* 띄워 두어야 카드 크기가 위에서 잰 공간을 바꾸지 않는다 */}
+          {data && format && area.width > 0 ? (
+            <View style={[StyleSheet.absoluteFill, styles.center]}>
+              {!memory ? (
+                <EmptyPage area={area} couple={data.couple} now={now} />
+              ) : format === 'film' ? (
+                <FilmCard area={area} photo={memory} couple={data.couple} />
+              ) : (
+                <MemoryPage area={area} photo={memory} couple={data.couple} entry={data.entries.find((e) => e.body && e.photoIds.includes(memory.id))} />
+              )}
+            </View>
+          ) : null}
+        </View>
         <LeagueHomeRow />
-
-        {memory ? <MemorySection photo={memory} couple={couple} onShuffle={showAnother} /> : <EmptyMemory />}
-
-        {/* 말풍선 바깥을 누르면 닫힌다. 말풍선보다 아래에 깔아야 말풍선을 누를 수 있다 */}
-        {showEgg ? <Pressable accessibilityLabel="닫기" style={[StyleSheet.absoluteFill, styles.popoverBackdrop]} onPress={() => setShowEgg(false)} /> : null}
-        {showEgg ? (
-          <MissYouPopover
-            top={ddayHeight - POPOVER_OVERLAP}
-            onSend={async () => {
-              setShowEgg(false);
-              if (await sendMiss()) setShowHeart(true);
-            }}
-          />
-        ) : null}
-        {showHeart ? (
-          // 하트 효과 상자의 한가운데가 원래 하트 자리에 오도록 놓는다
-          <View style={[styles.sentHeart, { right: HEART_RIGHT - BURST_SIZE / 2, top: ddayHeight - POPOVER_OVERLAP + HEART_TOP - BURST_SIZE / 2 }]}>
-            <SentHeartBurst />
-          </View>
-        ) : null}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -137,58 +156,135 @@ function findDemo(photos: Photo[], demo: Demo): Photo | undefined {
   return photos.find((p) => p.kind === 'photo' && (demo === 'portrait' ? p.height > p.width : p.width > p.height));
 }
 
-function DDaySection({ count, nextMeet, today: now, onPressMeet }: { count?: number; nextMeet?: ScheduleEvent; today: DateKey; onPressMeet: () => void }) {
+function HeaderButton({ icon, label, dot, onPress }: { icon: IconName; label: string; dot?: boolean; onPress: () => void }) {
   return (
-    <View style={styles.ddaySection}>
-      {/* 처음 만난 날을 아직 정하지 않았으면 날수를 보여 주지 않는다 */}
-      <View style={[styles.count, count === undefined && { opacity: 0 }]}>
-        <Text style={text('bold', 54, 54, colors.ink, { letterSpacing: -1.89 })}>{count ?? 0}</Text>
-        <Text style={[text('bold', 19, 26.6), { marginLeft: 3, marginBottom: -1 }]}>일째</Text>
-      </View>
-      {nextMeet ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`다음 만남 ${nextMeet.title}`} onPress={onPressMeet} style={[styles.meet, styles.meetWithPlan]}>
-          <View style={styles.meetTitle}>
-            {/* 제목이 길면 제목만 줄이고 D-day는 항상 보여 준다 */}
-            <Text numberOfLines={1} style={[text('bold', 16, 22), { flexShrink: 1 }]}>
-              {nextMeet.title}
-            </Text>
-            <Text style={text('bold', 24, 30, colors.ink, { letterSpacing: -0.48 })}>{meetDDay(nextMeet, now)}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.headerButton, pressed && { opacity: 0.6 }]}>
+      <Icon name={icon} size={22} />
+      {dot ? <View style={styles.newsDot} /> : null}
+    </Pressable>
+  );
+}
+
+function ViewOption({ icon, label, checked, onPress }: { icon: IconName; label: string; checked: boolean; onPress: () => void }) {
+  const color = checked ? colors.note.cream : colors.note.creamDim;
+  return (
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked }} onPress={onPress} style={styles.view}>
+      <Icon name={icon} size={18} tint={color} />
+      <Text style={text(checked ? 'bold' : 'medium', 15, 23, color)}>{label}</Text>
+      {checked ? <View style={styles.viewLine} /> : null}
+    </Pressable>
+  );
+}
+
+function pageSize(area: Size): Size {
+  const width = Math.min(area.width - 49, 420);
+  return { width, height: Math.max(PAGE_MIN_HEIGHT, Math.min(width * PAGE_RATIO, area.height - 16)) };
+}
+
+/** 크림색 속지 한 장과 날짜 줄. 뒤에 종이 두 장이 살짝 비껴 보인다 */
+function NotePage({ area, date, dayNo, children }: { area: Size; date: DateKey; dayNo?: number; children: ReactNode }) {
+  const size = pageSize(area);
+  return (
+    // 남는 세로 공간은 위보다 아래에 더 둔다 (피그마 위 44, 아래 111)
+    <View style={[size, { marginTop: Math.max(0, (area.height - size.height) * 0.28) }]}>
+      <View style={[styles.leaf, styles.leafBack]} />
+      <View style={[styles.leaf, styles.leafFront]} />
+      <View style={styles.page}>
+        <Image source={require('@/assets/home/paper.jpg')} style={StyleSheet.absoluteFill} contentFit="cover" />
+        <View style={styles.binding} />
+        <View style={styles.pageHead}>
+          <View style={[styles.row, { gap: 11 }]}>
+            <Text style={text('batang', 40, 48, colors.note.ink, { letterSpacing: -1.6 })}>{fmt.dotMonthDay(date)}</Text>
+            <View>
+              <Text style={text('batang', 13, 18, colors.note.inkSoft)}>{date.slice(0, 4)}년</Text>
+              <Text style={text('batangBold', 13, 18, colors.note.ink)}>{weekday(date)}요일</Text>
+            </View>
           </View>
-          <Text style={text('regular', 13, 16.25, colors.text2)}>{fmt.monthDayW(nextMeet.date)}</Text>
-        </Pressable>
-      ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel="다음 만남 정하기" onPress={() => router.push('/schedule')} style={styles.meet}>
-          <Text style={text('regular', 12.5, 15.625, colors.gray)}>다음 만남</Text>
-          <Text style={text('bold', 18, 28.8, colors.text2, { letterSpacing: -0.36 })}>정하기</Text>
-        </Pressable>
-      )}
+          {dayNo === undefined ? null : (
+            <View style={styles.stamp}>
+              <Image source={require('@/assets/home/stamp.svg')} style={StyleSheet.absoluteFill} contentFit="fill" />
+              <Icon name="noteHeart" size={15} tint={colors.note.stamp} />
+              <Text style={text('bold', 13, 16, colors.note.stamp, { letterSpacing: -0.06 })}>{dayNo}일째</Text>
+            </View>
+          )}
+        </View>
+        {children}
+      </View>
     </View>
   );
 }
 
-/** D-2를 누르면 나오는 이스터에그 (68:5) */
-function MissYouPopover({ top, onSend }: { top: number; onSend: () => void }) {
+/** 사진 한 장과 그날의 글. 글이 없는 사진이면 글귀를, 글귀도 없으면 글쓰기를 보여 준다 */
+function MemoryPage({ area, photo, couple, entry }: { area: Size; photo: Photo; couple: Couple; entry?: DiaryEntry }) {
+  const { fontScale } = useWindowDimensions();
+  const page = pageSize(area);
+  const lineHeight = LINE_HEIGHT * fontScale;
+  const authorHeight = entry ? AUTHOR_HEIGHT * fontScale : 0;
+  const boxW = page.width - PAGE_LEFT - PAGE_RIGHT;
+  // 날짜 줄과 사진 아래 여백을 뺀 높이를 사진과 글이 나눠 쓴다
+  const room = page.height - PAGE_HEAD - PRINT_BORDER * 2 - PRINT_GAP - authorHeight - PAGE_BOTTOM;
+  // 원본 비율을 지키면서 들어가는 가장 큰 크기로 맞춘다
+  const scale = Math.max(0, Math.min((boxW - PRINT_BORDER * 2) / photo.width, (room - lineHeight * MIN_LINES) / photo.height));
+  const photoW = Math.floor(photo.width * scale);
+  const photoH = Math.floor(photo.height * scale);
+  const lines = Math.max(1, Math.floor((room - photoH) / lineHeight));
+  const dayNo = dayCount(couple.startDate, photo.takenOn);
+  const author = entry && couple.members.find((m) => m.id === entry.authorId);
+  const words = entry?.body ?? photo.caption;
+
   return (
-    <View style={[styles.popover, { top }]}>
-      <Image source={require('@/assets/figma/popover-pointer.svg')} style={styles.pointer} />
-      <Pressable accessibilityRole="button" onPress={onSend} style={[styles.missYou, shadows.popover]}>
-        <Icon name="heart" size={18} />
-        <Text style={text('bold', 15, undefined, colors.white)}>보고 싶어</Text>
+    <NotePage area={area} date={photo.takenOn} dayNo={dayNo}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${dayNo === undefined ? '' : dayNo + '일째, '}${fmt.monthDayW(photo.takenOn)} 기록 보기`}
+        onPress={() => router.push({ pathname: '/record/[date]', params: { date: photo.takenOn } })}>
+        <View style={styles.print}>
+          <Image source={photo.source} style={{ width: photoW, height: photoH }} contentFit="cover" />
+          <Image source={require('@/assets/home/tape.jpg')} style={styles.tape} contentFit="cover" />
+        </View>
+        {entry ? (
+          <View style={[styles.row, { height: authorHeight, gap: 6 }]}>
+            <View style={[styles.authorDot, { backgroundColor: colors.note[entry.authorId] }]} />
+            {author ? <Text style={text('bold', 13, 20, colors.note.ink)}>{author.name}</Text> : null}
+            <Text style={text('regular', 12, 18, colors.note.inkSoft)}>{fmt.time(entry.createdAt)}</Text>
+          </View>
+        ) : null}
+        {words ? (
+          <Text numberOfLines={lines} lineBreakStrategyIOS="hangul-word" style={text('batang', 16, LINE_HEIGHT, colors.note.ink)}>
+            {words}
+          </Text>
+        ) : null}
       </Pressable>
-    </View>
+      {words ? null : <WriteCaption photo={photo} color={colors.note.inkSoft} />}
+    </NotePage>
   );
 }
 
-function ShufflePill({ onPress, disabled }: { onPress?: () => void; disabled?: boolean }) {
+function WriteCaption({ photo, color }: { photo: Photo; color: string }) {
   return (
     <Pressable
       accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.pill, disabled && { opacity: 0.6 }]}>
-      <Icon name={disabled ? 'refreshMuted' : 'refresh'} size={15} />
-      <Text style={text('medium', 12.5, 17.5, disabled ? colors.gray : colors.text2)}>다른 추억</Text>
+      accessibilityLabel="사진에 글쓰기"
+      hitSlop={12}
+      onPress={() => router.push({ pathname: '/photo-caption', params: { photoId: photo.id } })}
+      style={[styles.row, { gap: 8 }]}>
+      <Icon name="notePencil" size={15} tint={color} />
+      <Text style={text('batang', 16, LINE_HEIGHT, color)}>글쓰기</Text>
     </Pressable>
+  );
+}
+
+function EmptyPage({ area, couple, now }: { area: Size; couple: Couple; now: DateKey }) {
+  return (
+    <NotePage area={area} date={now} dayNo={dayCount(couple.startDate, now)}>
+      <View style={styles.empty}>
+        <Text style={text('batangBold', 20, 30, colors.note.ink)}>아직은 빈 일기장이에요</Text>
+        <Text style={text('batang', 15, 25, colors.note.inkSoft, { textAlign: 'center' })}>{'우리 사진 한 장부터\n남겨볼까요?'}</Text>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/compose')} style={({ pressed }) => [styles.firstButton, pressed && { opacity: 0.8 }]}>
+          <Text style={text('bold', 14, 20, colors.note.cream)}>첫 사진 남기기</Text>
+        </Pressable>
+      </View>
+    </NotePage>
   );
 }
 
@@ -200,189 +296,90 @@ function FilmPerforations({ width }: { width: number }) {
   );
 }
 
-function MemorySection({ photo, couple, onShuffle }: { photo: Photo; couple: Couple; onShuffle: () => void }) {
-  // 사진첩의 테마와 별개로 홈에서 마지막으로 본 형식을 기억한다.
-  const [format, setFormat] = useState<MemoryStyle>();
-  useEffect(() => {
-    AsyncStorage.getItem(HOME_STYLE_KEY)
-      .then((saved) => setFormat((current) => current ?? (saved === 'film' ? 'film' : 'polaroid')))
-      .catch(() => setFormat((current) => current ?? 'polaroid'));
-  }, []);
-  const selectFormat = (next: MemoryStyle) => {
-    setFormat(next);
-    AsyncStorage.setItem(HOME_STYLE_KEY, next).catch(() => undefined);
-  };
-  const film = format === 'film';
-  const inset = film ? 10 : FRAME;
-  const top = film ? FILM_TOP : FRAME;
-  const bottom = film ? FILM_BOTTOM : FRAME_BOTTOM;
-  // '다른 추억' 아래부터 하단 탭 위까지 남은 공간
-  const [area, setArea] = useState({ width: 0, height: 0 });
-  // 원본 비율을 지키면서 남은 공간에 들어가는 가장 큰 크기로 맞춘다
-  const scale = Math.max(0, Math.min((area.width - inset * 2) / photo.width, (area.height - top - bottom) / photo.height));
+function FilmCard({ area, photo, couple }: { area: Size; photo: Photo; couple: Couple }) {
+  const scale = Math.max(0, Math.min((area.width - 40 - FILM_SIDE * 2) / photo.width, (area.height - 20 - FILM_TOP - FILM_BOTTOM) / photo.height));
   const photoW = Math.floor(photo.width * scale);
   const photoH = Math.floor(photo.height * scale);
   const dayNo = dayCount(couple.startDate, photo.takenOn);
-  const dateLabel = fmt.monthDayW(photo.takenOn);
-
   return (
-    <View style={[styles.memorySection, { flexGrow: 1 }]}>
-      <View style={styles.memoryHead}>
-        <View style={styles.formats} accessibilityRole="radiogroup" accessibilityLabel="추억 사진 형식">
-          <Pressable accessibilityRole="radio" accessibilityState={{ checked: !film }} onPress={() => selectFormat('polaroid')} hitSlop={6}>
-            <Text style={text(film ? 'regular' : 'bold', 13, 20, film ? colors.gray : colors.ink)}>폴라로이드</Text>
-          </Pressable>
-          <View style={styles.formatDivider} />
-          <Pressable accessibilityRole="radio" accessibilityState={{ checked: film }} onPress={() => selectFormat('film')} hitSlop={6}>
-            <Text style={text(film ? 'bold' : 'regular', 13, 20, film ? colors.ink : colors.gray)}>필름</Text>
-          </Pressable>
-        </View>
-        <ShufflePill onPress={onShuffle} />
-      </View>
-      <View style={styles.memoryArea} onLayout={(e) => setArea({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
-        {/* 카드를 띄워 두어야 카드 크기가 위에서 잰 공간을 바꾸지 않는다 */}
-        <View style={[StyleSheet.absoluteFill, styles.memoryCenter]}>
-          {photoW > 0 && format ? (
-            <View style={[film ? styles.film : styles.polaroid, { width: photoW + inset * 2, paddingHorizontal: inset }]}>
-              {film ? (
-                <View style={styles.filmTop}>
-                  <FilmPerforations width={photoW} />
-                  <View style={styles.filmLabel}>
-                    <Text numberOfLines={1} style={text('monoMedium', 10, 15, colors.film.label, { letterSpacing: 1.3, flexShrink: 1 })}>
-                      {photoW < 160 ? '400' : 'NARANHI 400'}
-                    </Text>
-                    <Text style={text('monoSemiBold', 12, 16, colors.film.stamp)}>{fmt.filmLabel(photo.takenOn)}</Text>
-                  </View>
-                </View>
-              ) : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${dayNo === undefined ? '' : dayNo + '일째, '}${dateLabel} 기록 보기`}
-                onPress={() => router.push({ pathname: '/record/[date]', params: { date: photo.takenOn } })}
-                style={[styles.memoryPhoto, { width: photoW, height: photoH }]}>
-                <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" />
-                {film ? null : (
-                  <View pointerEvents="none" style={styles.handLabel}>
-                    <Image source={require('@/assets/icons/memory-date-shade.svg')} style={styles.dateShade} contentFit="fill" />
-                    {dayNo === undefined ? null : <Text style={[text('pen', 27, 29, colors.white), styles.handShadow]}>{dayNo}일째</Text>}
-                    <Text style={[text('pen', 21, 23, colors.white), styles.handShadow]}>{dateLabel}</Text>
-                  </View>
-                )}
-              </Pressable>
-              <View style={film ? styles.filmBottom : styles.polaroidBottom}>
-                {photo.caption ? (
-                  <Text numberOfLines={1} style={text('pen', 19, 24, film ? colors.white : colors.ink, { flex: 1, textAlign: film ? 'left' : 'center' })}>
-                    {photo.caption}
-                  </Text>
-                ) : (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="사진에 글쓰기"
-                    hitSlop={12}
-                    onPress={() => router.push({ pathname: '/photo-caption', params: { photoId: photo.id } })}
-                    style={[styles.writeRow, !film && { marginLeft: 8 }]}>
-                    <Icon name="pencil" size={14} tint={film ? colors.film.sprocket : undefined} />
-                    <Text style={text('pen', 19, 24, film ? colors.film.sprocket : colors.muted)}>글쓰기</Text>
-                  </Pressable>
-                )}
-                {film && dayNo !== undefined ? <Text style={text('medium', 13, 19, colors.film.label)}>{dayNo}일째</Text> : null}
-              </View>
-              {film ? <FilmPerforations width={photoW} /> : null}
-            </View>
-          ) : null}
+    <View style={[styles.film, { width: photoW + FILM_SIDE * 2, marginTop: Math.max(0, (area.height - photoH - FILM_TOP - FILM_BOTTOM) / 2) }]}>
+      <View style={styles.filmTop}>
+        <FilmPerforations width={photoW} />
+        <View style={styles.filmLabel}>
+          <Text numberOfLines={1} style={text('monoMedium', 10, 15, colors.film.label, { letterSpacing: 1.3, flexShrink: 1 })}>
+            {photoW < 160 ? '400' : 'NARANHI 400'}
+          </Text>
+          <Text style={text('monoSemiBold', 12, 16, colors.film.stamp)}>{fmt.filmLabel(photo.takenOn)}</Text>
         </View>
       </View>
-    </View>
-  );
-}
-
-function EmptyMemory() {
-  return (
-    <View style={styles.memorySection}>
-      <View style={styles.memoryHead}>
-        <Text style={text('bold', 13, 18.2, colors.text2)}>그때 우리</Text>
-        <ShufflePill disabled />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${dayNo === undefined ? '' : dayNo + '일째, '}${fmt.monthDayW(photo.takenOn)} 기록 보기`}
+        onPress={() => router.push({ pathname: '/record/[date]', params: { date: photo.takenOn } })}>
+        <Image source={photo.source} style={{ width: photoW, height: photoH }} contentFit="cover" />
+      </Pressable>
+      <View style={styles.filmBottom}>
+        {photo.caption ? (
+          <Text numberOfLines={1} style={text('pen', 19, 24, colors.white, { flex: 1 })}>
+            {photo.caption}
+          </Text>
+        ) : (
+          <WriteCaption photo={photo} color={colors.film.sprocket} />
+        )}
+        {dayNo === undefined ? null : <Text style={text('medium', 13, 19, colors.film.label)}>{dayNo}일째</Text>}
       </View>
-      <View style={styles.emptyCard}>
-        <View style={styles.stack}>
-          <View style={[styles.stackCard, { left: 4, transform: [{ rotate: '-12deg' }] }]} />
-          <View style={[styles.stackCard, { left: 36, transform: [{ rotate: '11deg' }] }]} />
-          <View style={[styles.stackCard, styles.stackFront]}>
-            <Icon name="imageSmall" size={18} />
-          </View>
-        </View>
-        <Text style={text('bold', 15.5, 21.7, colors.ink, { textAlign: 'center' })}>아직은 빈 일기장이에요</Text>
-        <Text style={[text('regular', 13, 20.15, colors.gray, { textAlign: 'center' }), { paddingTop: 6, paddingBottom: 14 }]}>
-          {'우리 사진 한 장부터\n남겨볼까요?'}
-        </Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/compose')} style={styles.primaryButton}>
-          <Icon name="imageWhite" size={18} />
-          <Text style={text('bold', 14, 19.6, colors.white)}>첫 사진 남기기</Text>
-        </Pressable>
-      </View>
+      <FilmPerforations width={photoW} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
-  header: { height: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 20, paddingRight: 12 },
-  headerIcons: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  newsDot: { position: 'absolute', top: 0, right: 0, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.red, pointerEvents: 'none' },
-  sentHeart: { position: 'absolute', zIndex: 3, pointerEvents: 'none' },
-  ddaySection: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingTop: 4, paddingBottom: 18, paddingHorizontal: 20 },
-  count: { flexDirection: 'row', alignItems: 'flex-end' },
-  meet: { alignItems: 'flex-end', paddingTop: 4, paddingBottom: 3, paddingLeft: 12, borderRadius: 10, flexShrink: 1 },
-  meetWithPlan: { paddingTop: 20 },
-  meetTitle: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, maxWidth: '100%' },
-  popover: { position: 'absolute', right: 14, zIndex: 2, alignItems: 'flex-end' },
-  popoverBackdrop: { zIndex: 1 },
-  pointer: { width: 16, height: 8, marginRight: 18 },
-  missYou: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.ink,
-    borderRadius: 999,
-    paddingLeft: 16,
-    paddingRight: 18,
-    paddingVertical: 12,
-    marginTop: -1,
-  },
-  memorySection: { paddingTop: 6, paddingBottom: 4, paddingHorizontal: 20 },
-  memoryHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  screen: { flex: 1, backgroundColor: colors.note.ground },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  header: { height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 23, paddingRight: 12 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  hearts: { width: 35, height: 25, marginTop: 6, transform: [{ rotate: '-9deg' }] },
+  headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  newsDot: { position: 'absolute', top: 10, right: 10, width: 7, height: 7, borderRadius: 4, backgroundColor: colors.note.dot },
+  views: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 23 },
+  view: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  viewLine: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: colors.note.cream },
   // 휴대폰을 눕혀 공간이 거의 없으면 이 높이를 지키고 화면을 밀어서 본다
-  memoryArea: { flexGrow: 1, minHeight: 260 },
-  memoryCenter: { alignItems: 'center', justifyContent: 'center' },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-  formats: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  formatDivider: { width: 1, height: 11, backgroundColor: colors.dashed },
-  polaroid: { backgroundColor: colors.white, borderRadius: 4, paddingTop: FRAME, ...shadows.card },
-  memoryPhoto: { borderRadius: 1, overflow: 'hidden' },
-  handLabel: { position: 'absolute', left: 14, top: 12 },
-  dateShade: { position: 'absolute', left: -14, right: -120, top: -12, bottom: -82 },
-  handShadow: { textShadowColor: 'rgba(0,0,0,0.65)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
-  polaroidBottom: { height: FRAME_BOTTOM, flexDirection: 'row', alignItems: 'center' },
-  writeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  film: { backgroundColor: colors.film.strip, borderRadius: 3, ...shadows.film },
+  area: { flexGrow: 1, minHeight: PAGE_MIN_HEIGHT + 16 },
+  center: { alignItems: 'center' },
+  leaf: { position: 'absolute', borderTopLeftRadius: 2, borderBottomLeftRadius: 2, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
+  leafBack: { top: 5, right: -3, bottom: -7, left: 2, backgroundColor: colors.note.leafBack, transform: [{ rotate: '0.6deg' }], boxShadow: '1px 10px 19px rgba(8,3,0,0.6)' },
+  leafFront: { top: 2, right: -1, bottom: -4, left: 0, backgroundColor: colors.note.leaf, transform: [{ rotate: '-0.55deg' }], boxShadow: '0px 1px 3px rgba(25,14,9,0.42)' },
+  page: {
+    flex: 1,
+    overflow: 'hidden',
+    paddingLeft: PAGE_LEFT,
+    paddingRight: PAGE_RIGHT,
+    borderTopLeftRadius: 2,
+    borderBottomLeftRadius: 2,
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+    backgroundColor: colors.note.page,
+  },
+  binding: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 13, backgroundImage: 'linear-gradient(to right, rgba(107,80,37,0.34), rgba(107,80,37,0))' },
+  pageHead: { height: PAGE_HEAD, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  stamp: { width: 92, height: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, transform: [{ rotate: '-8deg' }] },
+  print: {
+    alignSelf: 'center',
+    padding: PRINT_BORDER,
+    marginBottom: PRINT_GAP,
+    backgroundColor: colors.note.print,
+    transform: [{ rotate: '-1deg' }],
+    boxShadow: '1px 5px 10px rgba(50,26,12,0.14), 0px 2px 4px rgba(56,36,15,0.22)',
+  },
+  tape: { position: 'absolute', top: -10, left: '50%', marginLeft: -40, width: 80, height: 20, opacity: 0.8, transform: [{ rotate: '3deg' }] },
+  authorDot: { width: 7, height: 7, borderRadius: 4 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingRight: PAGE_LEFT - PAGE_RIGHT, paddingBottom: PAGE_HEAD / 2 },
+  firstButton: { height: 46, marginTop: 14, paddingHorizontal: 22, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.note.buttonInk },
+  film: { paddingHorizontal: FILM_SIDE, backgroundColor: colors.film.strip, borderRadius: 3, ...shadows.film },
   filmTop: { height: FILM_TOP },
   filmLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, flex: 1, paddingBottom: 4 },
   filmBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, height: FILM_BOTTOM - 20 },
   perforations: { height: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   perforation: { width: 10, height: 7, borderRadius: 1.5, backgroundColor: colors.film.sprocket },
-  emptyCard: {
-    height: 236,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 16,
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.dashed,
-  },
-  stack: { width: 86, height: 62, marginBottom: 14 },
-  stackCard: { position: 'absolute', top: 2, width: 46, height: 56, borderRadius: 5, backgroundColor: colors.paper, boxShadow: '0px 2px 6px rgba(40,36,30,0.12)' },
-  stackFront: { left: 20, top: 0, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', boxShadow: '0px 2px 3px rgba(40,36,30,0.12)' },
-  primaryButton: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.ink },
 });

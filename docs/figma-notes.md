@@ -16,7 +16,13 @@
 - 높이 58, border-top #e7e7e2, 아이콘 25, gap 2, 라벨 10.5/14.7, 활성 Bold ink, 비활성 Medium gray
 - 에셋: tab-home-active / tab-record / tab-album / tab-schedule (비활성 아이콘은 gray stroke, 활성 시 tint)
 
-## 홈 (36:2, 58:2, 42:2, 68:5)
+## 홈 (현재 구현: 파일 `OScDc7G0ghXQG6l9xsBlFI`의 129:939, 129:1085)
+- 어두운 종이 바탕 위 크림색 속지 한 장(341x477). 색은 `colors.note`, 질감은 `assets/home/`
+- 날짜는 연도를 함께 쓰고 숫자는 Gowun Batang (사용자 결정. 피그마의 Instrument Serif보다 우선)
+- 사진은 자르지 않고 원본 비율로 넣는다. 글이 없는 사진은 글귀, 글귀도 없으면 '글쓰기'
+- 떠 있는 어두운 탭 바는 홈에서만 쓴다. 다른 탭은 흰 탭 바 그대로
+
+## 이전 홈 (36:2, 58:2, 42:2, 68:5) — 지금은 쓰지 않음
 - Header h50 pl20 pr12: 날짜 "12월 3일 목요일" Medium 15/21 text2; 우측 아이콘 bell, settings 24 gap14
   - 42:2(기록 없음)은 우측에 서/도 겹친 아바타 30(겹침 -8, ring 2.5 white)
 - D-day Section px20 pt4 pb18, items-end justify-between

@@ -42,6 +42,26 @@ export const colors = {
     track: '#d9d6ce',
     buttonBorder: '#dad7cf',
   },
+  /** 홈: 어두운 종이 바탕 위의 크림색 노트 */
+  note: {
+    ground: '#1d1817',
+    cream: '#fff9ef',
+    creamDim: '#c7bfb6',
+    page: '#f5e9c9',
+    leaf: '#eae1d5',
+    leafBack: '#d7c9b9',
+    print: '#fffdf8',
+    ink: '#332a25',
+    inkSoft: '#675e57',
+    stamp: '#a24937',
+    seo: '#c67457',
+    do: '#476fac',
+    dot: '#f2a382',
+    bar: '#292423',
+    barBorder: '#463d39',
+    button: '#fbf3e4',
+    buttonInk: '#302522',
+  },
   film: {
     strip: '#161614',
     frame: '#2a2a27',
@@ -106,4 +126,7 @@ export const layout = {
   designWidth: 390,
   screenPadding: 20,
   tabBarHeight: 58,
+  /** 홈의 떠 있는 탭 바 높이와, 화면 아래에서 띄우는 최소 간격 */
+  noteBarHeight: 72,
+  noteBarGap: 18,
 } as const;

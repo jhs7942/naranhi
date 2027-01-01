@@ -33,17 +33,17 @@ export function LeagueHomeRow() {
       accessibilityRole="button"
       accessibilityLabel={`주간 리그, ${line.value}${line.note ? `, ${line.note}` : ''}`}
       onPress={() => router.push(line.href)}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceAlt }]}>
-      <Text style={text('regular', 13, 19, colors.gray)}>주간 리그</Text>
-      <Text numberOfLines={1} style={text('bold', 14, 20, colors.ink, { flex: 1 })}>
+      style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
+      <Text style={text('regular', 13, 19, colors.note.creamDim)}>주간 리그</Text>
+      <Text numberOfLines={1} style={text('bold', 14, 20, colors.note.cream, { flexShrink: 1 })}>
         {line.value}
       </Text>
-      {line.note ? <Text style={text('regular', 13, 19, colors.text2)}>{line.note}</Text> : null}
-      <Icon name="chevronRight16" size={16} />
+      {line.note ? <Text style={text('regular', 13, 19, colors.note.creamDim)}>{line.note}</Text> : null}
+      <Icon name="chevronRight16" size={16} tint={colors.note.creamDim} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 20, marginBottom: 12, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.surface },
+  row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginHorizontal: 20 },
 });
