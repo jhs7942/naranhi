@@ -75,7 +75,7 @@ jobs:
           node-version: lts/*
           cache: npm
 
-      - uses: expo/expo-github-action@v8
+      - uses: expo/expo-github-action@v9
         if: steps.guard.outputs.ready == 'true'
         with:
           eas-version: latest
