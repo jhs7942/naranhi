@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ConnectLayout, OutlineButton, PrimaryButton } from '@/components/connect/ConnectLayout';
+import { PaperCard } from '@/components/paper';
 import { useRepositories } from '@/data/DataProvider';
 import type { InvitePreview } from '@/data/types';
 import { backOr, CHECK_FAILED, inviteMessage, resetTo } from '@/lib/connectFlow';
@@ -55,6 +56,7 @@ export default function RequestScreen() {
   return (
     <ConnectLayout
       header="둘의 일기장"
+      step={4}
       title={preview ? `${withParticle(name, '가')}\n초대했어요` : '초대를\n확인하고 있어요'}
       subtitle={'아는 사람인지 확인해주세요.\n수락하면 둘만의 일기장이 열려요.'}
       onBack={() => backOr('/connect/code')}
@@ -62,7 +64,7 @@ export default function RequestScreen() {
         <>
           {problem ? <Text style={text('regular', 12, 21, colors.warn, { textAlign: 'center' })}>{problem}</Text> : null}
           {preview ? (
-            <PrimaryButton label={`${withParticle(name, '와')} 같이 쓰기`} disabled={busy} onPress={accept} />
+            <PrimaryButton label={`${withParticle(name, '와')} 같이 쓰기`} busy={busy} onPress={accept} />
           ) : (
             <PrimaryButton label="다시 확인하기" disabled={!problem} onPress={load} />
           )}
@@ -70,25 +72,25 @@ export default function RequestScreen() {
         </>
       }>
       {preview ? (
-        <View style={styles.card}>
-          <Text style={text('bold', 16, 25)}>{name}</Text>
-          <Text style={text('regular', 11, 19, colors.gray, { paddingTop: 5 })}>나란히에 초대했어요</Text>
+        <PaperCard tilt={1.4} style={styles.card}>
+          <Text style={text('pen', 38, 48, colors.pen)}>{name}</Text>
+          <Text style={text('regular', 12, 18, colors.inkSoft)}>나란히에 초대했어요</Text>
           {/* 초대한 사람이 정한 날. 서버 수정(docs/sql/2026-12-09-couple-connect.sql) 전에는 보이지 않는다 */}
           {start ? (
             <View style={styles.date}>
-              <Text style={text('regular', 11, 16, colors.gray)}>우리가 처음 만난 날</Text>
-              <Text style={text('medium', 16, 24)}>
+              <Text style={text('regular', 12, 20, colors.inkSoft)}>우리가 처음 만난 날</Text>
+              <Text style={text('medium', 15, 22, colors.ink)}>
                 {start.getFullYear()}년 {start.getMonth() + 1}월 {start.getDate()}일
               </Text>
             </View>
           ) : null}
-        </View>
+        </PaperCard>
       ) : null}
     </ConnectLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { marginTop: 20, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 24, paddingTop: 36, paddingBottom: 24 },
-  date: { marginTop: 20, paddingTop: 19, borderTopWidth: 1, borderTopColor: colors.surfaceAlt, gap: 6 },
+  card: { marginTop: 62, marginHorizontal: 14, paddingHorizontal: 24, paddingTop: 24, paddingBottom: 24 },
+  date: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: 'rgba(29,28,34,0.3)', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6 },
 });

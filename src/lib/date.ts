@@ -12,6 +12,11 @@ export function today(): DateKey {
   return supabase ? toKey(new Date()) : MOCK_TODAY;
 }
 
+/** 한국 시간의 오늘. 서버와 날짜가 같아야 하는 곳(퀴즈)에서 쓴다 */
+export function todayInKorea(): DateKey {
+  return supabase ? dayOf(new Date().toISOString()) : MOCK_TODAY;
+}
+
 export function parse(key: DateKey): Date {
   const [y, m, d] = key.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -35,6 +40,12 @@ export function addMonth(key: DateKey): DateKey {
   const last = new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate();
   return toKey(new Date(d.getFullYear(), d.getMonth() + 1, Math.min(d.getDate(), last)));
 }
+
+/** 그 달의 첫날 */
+export const monthStart = (key: DateKey): DateKey => `${key.slice(0, 7)}-01`;
+
+/** 앞 달의 첫날 */
+export const prevMonth = (key: DateKey): DateKey => monthStart(addDays(monthStart(key), -1));
 
 /** b - a (일) */
 export function diffDays(a: DateKey, b: DateKey): number {
@@ -74,12 +85,8 @@ export const fmt = {
     const sameMonth = parse(a).getMonth() === parse(b).getMonth() && parse(a).getFullYear() === parse(b).getFullYear();
     return `${start}–${sameMonth ? parse(b).getDate() : `${parse(b).getMonth() + 1}.${parse(b).getDate()}`}`;
   },
-  /** '26.12.02 */
-  filmLabel: (k: DateKey) => `'${k.slice(2, 4)}.${k.slice(5, 7)}.${k.slice(8, 10)}`,
-  /** '26 12 02 */
-  filmStamp: (k: DateKey) => `'${k.slice(2, 4)} ${k.slice(5, 7)} ${k.slice(8, 10)}`,
-  /** 26.12 */
-  roll: (k: DateKey) => `${k.slice(2, 4)}.${k.slice(5, 7)}`,
+  /** 2026.12.02 */
+  dotFull: (k: DateKey) => k.replaceAll('-', '.'),
   /** 오후 9:40 (한국 시간 기준. TODO: 기기 시간대 설정 반영) */
   time: (iso: string) => {
     const d = new Date(new Date(iso).getTime() + 9 * 3_600_000);
@@ -128,9 +135,9 @@ export function nextMeet(events: readonly ScheduleEvent[], now: DateKey): Schedu
   return events.find((e) => e.kind === 'meet' && (e.endDate ?? e.date) >= now);
 }
 
-/** 만남까지 남은 날. 이미 시작한(진행 중인) 만남은 D-day */
-export function meetDDay(meet: ScheduleEvent, now: DateKey): string {
-  return meet.date <= now ? 'D-day' : dDay(now, meet.date);
+/** 일정까지 남은 날. 여러 날 이어지는 일정은 끝나는 날까지 D-day */
+export function eventDDay(event: ScheduleEvent, now: DateKey): string {
+  return event.date <= now && now <= (event.endDate ?? event.date) ? 'D-day' : dDay(now, event.date);
 }
 
 export function monthKey(k: DateKey): string {

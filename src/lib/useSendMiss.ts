@@ -19,7 +19,7 @@ export function useSendMiss(): [() => Promise<boolean>, boolean] {
         return false;
       }
       await repos.notices.sendMiss();
-      toast('보고 싶다고 전했어요.', 'heart');
+      toast('보고 싶다고 전했어요.');
       return true;
     } catch {
       toast('전하지 못했어요. 잠시 뒤 다시 시도해 주세요.');

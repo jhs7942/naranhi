@@ -79,10 +79,10 @@ export function NewsBanner() {
         style={[styles.card, shadows.card]}>
         <NewsIcon kind={item.kind} />
         <View style={{ flex: 1, gap: 3 }}>
-          <Text numberOfLines={1} style={text('bold', 13, 19)}>
+          <Text numberOfLines={1} style={text('bold', 13, 19, colors.ink)}>
             {item.title}
           </Text>
-          <Text numberOfLines={1} style={text('regular', 12, 17, colors.gray)}>
+          <Text numberOfLines={1} style={text('regular', 12, 17, colors.inkSoft)}>
             {item.kind === 'entry' ? '기록 읽기' : item.body}
           </Text>
         </View>
@@ -106,5 +106,5 @@ export function NotificationOpener() {
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 16, right: 16 },
-  card: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 16, backgroundColor: colors.white },
+  card: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 16, backgroundColor: colors.paper },
 });

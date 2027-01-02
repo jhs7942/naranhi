@@ -1,4 +1,5 @@
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
+import { Image as CachedImage } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as Print from 'expo-print';
 import { Zip, ZipPassThrough } from 'fflate';
@@ -38,7 +39,15 @@ async function localPhoto(photo: Photo, dir: Directory): Promise<{ file: File; t
   const uri = typeof photo.source === 'number' ? Image.resolveAssetSource(photo.source)?.uri : photo.source.uri;
   if (!uri) throw new Error('사진 주소가 없어요');
   if (uri.startsWith('file:')) return { file: new File(uri), temporary: false };
-  return { file: await File.downloadFileAsync(uri, new File(dir, `${photo.id}.tmp.jpg`), { idempotent: true }), temporary: true };
+  const target = new File(dir, `${photo.id}.tmp.jpg`);
+  // 한 번 본 사진은 기기에 남아 있다. 인터넷이 없거나 주소가 만료돼도 쓸 수 있다
+  const key = typeof photo.source === 'number' ? undefined : photo.source.cacheKey;
+  const cached = key ? await CachedImage.getCachePathAsync(key).catch(() => null) : null;
+  if (cached) {
+    await new File(cached.startsWith('file:') ? cached : `file://${cached}`).copy(target);
+    return { file: target, temporary: true };
+  }
+  return { file: await File.downloadFileAsync(uri, target, { idempotent: true }), temporary: true };
 }
 
 /** 사진만 모은 ZIP. 한 장씩 파일에 이어 써서 사진이 많아도 메모리를 적게 쓴다 */
@@ -110,3 +119,9 @@ img { display: block; max-width: 100%; max-height: 520px; margin: 0 0 12px; brea
 }
 
 const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** 사진 한 장을 기기 파일로 준비해 그 주소를 돌려준다 (사진 상세의 '저장') */
+export async function photoFileToShare(photo: Photo): Promise<string> {
+  const { file } = await localPhoto(photo, freshDir());
+  return file.uri;
+}

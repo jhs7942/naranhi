@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BottomPanel, PanelButton } from '@/components/BottomPanel';
 import { DateWheel } from '@/components/DateWheel';
+import { PaperCard, Screen, Tape } from '@/components/paper';
+import { PaperField } from '@/components/PaperField';
 import { NOT_READY, useToast } from '@/components/Toast';
-import { ScreenHeader } from '@/components/ui';
+import { Icon, ScreenHeader } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { DateKey, Member } from '@/data/types';
 import { fmt, today } from '@/lib/date';
@@ -19,7 +20,7 @@ export default function ProfileScreen() {
     const [couple, birthday] = await Promise.all([r.couple.getCouple(), r.couple.getMyBirthday()]);
     return { me: couple.members.find((m) => m.id === couple.meId), birthday };
   });
-  if (!data?.me) return <SafeAreaView style={styles.screen} />;
+  if (!data?.me) return <Screen />;
   return <ProfileForm me={data.me} savedBirthday={data.birthday} />;
 }
 
@@ -47,28 +48,30 @@ function ProfileForm({ me, savedBirthday }: { me: Member; savedBirthday?: DateKe
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <Screen>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScreenHeader title="내 프로필" action={{ label: '저장', onPress: save, disabled: !changed || trimmed.length === 0 || saving }} />
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
           {/* TODO: 프로필 사진. 서버에 저장할 곳이 아직 없다 */}
           <Pressable accessibilityRole="button" onPress={() => toast(NOT_READY)} style={styles.photo}>
-            <Text style={text('regular', 11, 16, colors.gray)}>사진 바꾸기</Text>
+            <PaperCard tilt={-3} style={styles.polaroid}>
+              <View style={styles.face}>
+                <Icon name="person" size={40} tint={colors.muted} />
+              </View>
+              <Tape />
+            </PaperCard>
+            <Text style={text('regular', 12, 18, colors.text2, { textDecorationLine: 'underline' })}>사진 바꾸기</Text>
           </Pressable>
 
-          <View style={styles.field}>
-            <Text style={text('regular', 11, 18, colors.gray)}>내 이름</Text>
-            <TextInput value={name} onChangeText={setName} maxLength={MAX_NAME} accessibilityLabel="내 이름" returnKeyType="done" style={[text('medium', 17), styles.input]} />
-            <Text style={text('regular', 11, 19, colors.gray)}>상대에게 이렇게 보여요.</Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="내 생일 바꾸기" onPress={() => setPicking(true)} style={styles.field}>
-            <Text style={text('regular', 11, 18, colors.gray)}>내 생일</Text>
-            <Text style={text('medium', 17, 28, birthday ? colors.ink : colors.gray, { paddingVertical: 8 })}>{birthday ? fmt.fullDay(birthday) : '생일을 넣어주세요'}</Text>
+          <PaperField label="내 이름" note="상대에게 이렇게 보여요." max={MAX_NAME} tilt={-0.8} value={name} onChangeText={setName} accessibilityLabel="내 이름" returnKeyType="done" />
+          <Pressable accessibilityRole="button" accessibilityLabel="내 생일 바꾸기" onPress={() => setPicking(true)} style={styles.box}>
+            <View style={{ flex: 1, gap: 4 }}>
+            <Text style={text('regular', 11.5, 17, colors.gray)}>내 생일</Text>
+            <Text style={text('bold', 18, 26, birthday ? colors.text : colors.gray)}>{birthday ? fmt.fullDay(birthday) : '생일을 넣어주세요'}</Text>
             <Text style={text('regular', 11, 19, colors.gray)}>둘의 달력에서 같이 챙겨요.</Text>
+            </View>
+            <Icon name="chevronRight16" size={16} />
           </Pressable>
-          <View style={styles.note}>
-            <Text style={text('regular', 12, 22, colors.gray)}>{'이름을 바꿔도\n함께 쓴 이야기는 그대로예요.'}</Text>
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -85,15 +88,14 @@ function ProfileForm({ me, savedBirthday }: { me: Member; savedBirthday?: DateKe
           />
         </View>
       </BottomPanel>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
   body: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 24 },
-  photo: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
-  field: { paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
-  input: { height: 44, padding: 0, outlineStyle: 'none' } as object,
-  note: { marginTop: 24, padding: 18, borderRadius: 11, backgroundColor: colors.surface },
+  photo: { alignSelf: 'center', alignItems: 'center', gap: 12, marginBottom: 26 },
+  polaroid: { padding: 9, paddingBottom: 26 },
+  face: { width: 104, height: 104, alignItems: 'center', justifyContent: 'center', backgroundColor: '#5a4d47' },
+  box: { flexDirection: 'row', alignItems: 'center', marginTop: 26, paddingVertical: 17, paddingHorizontal: 20, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
 });

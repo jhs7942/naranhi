@@ -1,6 +1,6 @@
 import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Screen } from '@/components/paper';
 import { useAuth } from '@/auth/AuthProvider';
 import { useToast } from '@/components/Toast';
 import { ScreenHeader } from '@/components/ui';
@@ -12,8 +12,8 @@ import { requestNotifyPermission, syncReminders } from '@/lib/reminders';
 import { colors, text } from '@/theme/tokens';
 
 /** 켜진 스위치 색 (피그마) */
-const ON = '#ff7f9a';
-const OFF = '#aeaeae';
+const ON = colors.orange;
+const OFF = '#6b5f5a';
 
 /** 설정 4 · 알림. 이 기기에만 적용된다 */
 export default function NotifyScreen() {
@@ -24,7 +24,7 @@ export default function NotifyScreen() {
     const [couple, notify] = await Promise.all([r.couple.getCouple(), r.settings.getNotify()]);
     return { partner: couple.members.find((m) => m.id !== couple.meId), notify };
   });
-  if (!data) return <SafeAreaView style={styles.screen} />;
+  if (!data) return <Screen />;
   const who = data.partner ? withParticle(data.partner.name, '가') : '상대가';
   const rows: { key: keyof NotifySettings; label: string; note: string }[] = [
     { key: 'miss', label: '보고 싶어', note: `${who} 마음을 보냈을 때` },
@@ -50,14 +50,14 @@ export default function NotifyScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <Screen>
       <ScreenHeader title="알림" />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8 }}>
         <View style={styles.group}>
           {rows.map((row, i) => (
             <View key={row.key} style={[styles.row, i > 0 && styles.divider]}>
               <View style={{ flex: 1 }}>
-                <Text style={text('regular', 16, 23)}>{row.label}</Text>
+                <Text style={text('medium', 15, 22)}>{row.label}</Text>
                 <Text style={text('regular', 12.5, 18, colors.gray)}>{row.note}</Text>
               </View>
               <Switch
@@ -74,13 +74,12 @@ export default function NotifyScreen() {
           ))}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
-  group: { borderRadius: 16, backgroundColor: colors.surface, overflow: 'hidden' },
-  row: { minHeight: 57, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 7 },
+  group: { borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  row: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 10 },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
 });

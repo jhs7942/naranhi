@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Screen } from '@/components/paper';
 import { PanelButton } from '@/components/BottomPanel';
 import { Icon, IconButton } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
@@ -29,7 +29,7 @@ export default function StoryScreen() {
   );
   const heart = useHeartToggle(reload);
 
-  if (!data) return <SafeAreaView style={styles.screen} />;
+  if (!data) return <Screen />;
   const { couple, entry, photo } = data;
   const dayNo = entry ? dayCount(couple.startDate, entry.date) : undefined;
   const hearted = entry?.heartedBy.includes(couple.meId) ?? false;
@@ -43,7 +43,7 @@ export default function StoryScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <Screen>
       <View style={styles.header}>
         {/* 알림으로 앱을 새로 켰으면 앞 화면이 없으니 홈으로 간다 */}
         <IconButton icon="chevronLeft" size={22} label="뒤로" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
@@ -57,12 +57,8 @@ export default function StoryScreen() {
         {entry ? (
           <>
             <View style={styles.head}>
-              <View style={styles.newRow}>
-                <View style={styles.dot} />
-                <Text style={text('regular', 10, 14, colors.gray)}>새로 온 이야기</Text>
-              </View>
-              {dayNo === undefined ? null : <Text style={text('regular', 11, 18, colors.gray, { paddingTop: 14 })}>{dayNo}일째</Text>}
-              <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8, paddingTop: 10 })}>{fmt.longDay(entry.date)}</Text>
+              {dayNo === undefined ? null : <Text style={text('regular', 11, 18, colors.gray)}>{dayNo}일째</Text>}
+              <Text style={text('bold', 28, 39, colors.text, { letterSpacing: -0.8, paddingTop: 10 })}>{fmt.longDay(entry.date)}</Text>
               <View style={styles.author}>
                 <Text style={text('medium', 12, 17)}>{couple.members.find((m) => m.id === entry.authorId)?.name}</Text>
                 <Text style={text('regular', 10, 15, colors.gray)}>{ago(entry.createdAt)}</Text>
@@ -89,17 +85,14 @@ export default function StoryScreen() {
       <View style={styles.footer}>
         <PanelButton label="나도 오늘 이야기 남기기" onPress={() => router.push('/compose')} />
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
   header: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
   aa: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   head: { paddingHorizontal: 24 },
-  newRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: colors.gray },
   author: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 20, paddingBottom: 8 },
   photo: { width: '100%', aspectRatio: 394 / 293, backgroundColor: colors.surfaceAlt },
   body: { flexDirection: 'row', gap: 12, paddingTop: 16, paddingHorizontal: 24 },

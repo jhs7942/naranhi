@@ -30,13 +30,6 @@ export function DateWheel({ value, minYear, max, onChange }: { value: DateKey; m
 
   return (
     <View>
-      <View style={styles.labels}>
-        {['연도', '월', '일'].map((label) => (
-          <Text key={label} style={text('regular', 11, 20, colors.gray, { flex: 1, textAlign: 'center' })}>
-            {label}
-          </Text>
-        ))}
-      </View>
       <View style={styles.frame}>
         <View style={styles.selected} />
         <Column label="연도" items={range(minYear, maxYear)} value={year} onChange={(y) => pick(y, month, day)} />
@@ -177,7 +170,7 @@ function LoopRow({ row, label, item, scrollY, onPress }: { row: number; label: s
   });
   const color = useAnimatedStyle(() => {
     const a = Math.min(Math.abs((row * ROW - scrollY.value) / ROW), 1);
-    return { color: interpolateColor(a, [0, 1], [colors.ink, colors.checkbox]) };
+    return { color: interpolateColor(a, [0, 1], [colors.text, colors.checkbox]) };
   });
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${item}`} onPress={onPress} style={styles.row}>
@@ -230,8 +223,8 @@ function Column({ label, items, value, onChange }: { label: string; items: numbe
             accessibilityState={{ selected: distance === 0 }}
             onPress={() => onChange(item)}
             style={styles.row}>
-            <Text style={distance === 0 ? text('bold', 22, ROW) : text('regular', 20, ROW, distance === 1 ? colors.checkbox : colors.photoBg)}>
-              {label === '시' || label === '분' ? String(item).padStart(2, '0') : item}
+            <Text style={distance === 0 ? text('bold', 18, ROW) : text('regular', 16, ROW, distance === 1 ? colors.muted : colors.photoBg)}>
+              {item}{label === '연도' ? '년' : label}
             </Text>
           </Pressable>
         );
@@ -241,9 +234,8 @@ function Column({ label, items, value, onChange }: { label: string; items: numbe
 }
 
 const styles = StyleSheet.create({
-  labels: { flexDirection: 'row', paddingBottom: 9 },
-  frame: { flexDirection: 'row', paddingVertical: 10, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
-  selected: { position: 'absolute', left: 0, right: 0, top: 10 + ROW * 2 - 3, height: 48, borderRadius: 10, backgroundColor: colors.surface },
+  frame: { flexDirection: 'row', paddingVertical: 6, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 24, backgroundColor: 'rgba(20,15,14,0.55)' },
+  selected: { position: 'absolute', left: 12, right: 12, top: 6 + ROW * 2 + 1, height: ROW - 2, borderRadius: 14, backgroundColor: '#4a3f3a' },
   column: { flex: 1, height: ROW * VISIBLE },
   row: { height: ROW, alignItems: 'center', justifyContent: 'center' },
 });

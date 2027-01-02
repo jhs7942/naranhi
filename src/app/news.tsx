@@ -1,9 +1,10 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PaperCard, Screen } from '@/components/paper';
 import { BottomPanel, PanelButton, PanelTextButton } from '@/components/BottomPanel';
+import { LoadFailed } from '@/components/LoadFailed';
 import { NewsIcon } from '@/components/NewsIcon';
 import { useToast } from '@/components/Toast';
 import { ScreenHeader } from '@/components/ui';
@@ -54,11 +55,12 @@ export default function NewsScreen() {
     else setReplying(true);
   };
 
+  const unread = news.filter((n) => n.unread).length;
   const todayKey = today();
   const now = data?.now ?? 0;
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <Screen>
       <ScreenHeader title="새 소식" action={{ label: '모두 읽음', disabled: !news.some((n) => n.unread), onPress: () => saveRead({ readAllAt: new Date().toISOString(), ids: [] }, () => true) }} />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -73,28 +75,45 @@ export default function NewsScreen() {
             }}
           />
         }>
-        <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8 })}>둘의 소식</Text>
-        <Text style={text('regular', 14, 23, colors.gray, { paddingTop: 8 })}>못 본 이야기를 모아뒀어요.</Text>
+        {unread > 0 ? (
+          <View accessible style={styles.unread}>
+            <Text style={text('numeral', 48, 56)}>{unread}</Text>
+            <Text style={text('regular', 12, 18, colors.text2, { paddingBottom: 9 })}>안 읽음</Text>
+          </View>
+        ) : null}
         {news.map((item, i) => {
           const day = dayLabel(item.at, todayKey);
           return (
             <View key={item.id}>
-              {i === 0 || day !== dayLabel(news[i - 1].at, todayKey) ? <Text style={text('regular', 11, 18, colors.gray, { paddingTop: 28 })}>{day}</Text> : null}
-              <Pressable accessibilityRole="button" accessibilityLabel={`${item.unread ? '안 읽음, ' : ''}${item.title}, ${item.body}`} onPress={() => open(item)} style={[styles.row, !item.unread && { opacity: 0.55 }]}>
-                <NewsIcon kind={item.kind} />
-                <View style={{ flex: 1, gap: 5 }}>
-                  <Text style={text('medium', 13, 19)}>{item.title}</Text>
-                  <Text numberOfLines={2} style={text('regular', 12, 18, colors.gray)}>
-                    {item.body}
-                  </Text>
-                  <Text style={text('regular', 10, 15, colors.muted)}>{newsTime(item.at, todayKey, now)}</Text>
-                </View>
+              {i === 0 || day !== dayLabel(news[i - 1].at, todayKey) ? <View style={styles.day}><Text style={text('regular', 11.5, 18, colors.gray)}>{day}</Text><View style={styles.dayLine} /></View> : null}
+              <Pressable accessibilityRole="button" accessibilityLabel={`${item.unread ? '안 읽음, ' : ''}${item.title}, ${item.body}`} onPress={() => open(item)}>
+                {item.unread ? (
+                  <PaperCard tilt={i % 2 ? 0.5 : -0.5} style={styles.row}>
+                    <NewsBody item={item} time={newsTime(item.at, todayKey, now)} />
+                    <View style={styles.dot} />
+                  </PaperCard>
+                ) : (
+                  <View style={[styles.row, styles.read]}>
+                    <NewsBody item={item} time={newsTime(item.at, todayKey, now)} />
+                  </View>
+                )}
               </Pressable>
             </View>
           );
         })}
-        {data && news.length === 0 ? <Text style={styles.empty}>아직 새 소식이 없어요</Text> : null}
-        {!data && error ? <Text style={styles.empty}>{'소식을 불러오지 못했어요.\n아래로 당겨 다시 시도해 주세요.'}</Text> : null}
+        {data && news.length === 0 ? (
+          <View>
+            <View style={styles.blank}>
+              <View style={styles.blankCircle} />
+            </View>
+            <Text style={[styles.empty, { paddingTop: 40 }]}>아직 새 소식이 없어요</Text>
+          </View>
+        ) : null}
+        {!data && error ? (
+          <View style={{ paddingTop: 32 }}>
+            <LoadFailed title="소식을 불러오지 못했어요" onRetry={refresh} />
+          </View>
+        ) : null}
       </ScrollView>
 
       <BottomPanel visible={replying} title="나도 보고 싶다고 전할까요?" onClose={() => setReplying(false)}>
@@ -108,13 +127,36 @@ export default function NewsScreen() {
         />
         <PanelTextButton label="다음에 할게요" onPress={() => setReplying(false)} />
       </BottomPanel>
-    </SafeAreaView>
+    </Screen>
+  );
+}
+
+/** 안 읽은 소식은 종이 위의 글자색, 읽은 소식은 어두운 바탕의 글자색을 쓴다 */
+function NewsBody({ item, time }: { item: NewsItem; time: string }) {
+  const sub = item.unread ? colors.inkSoft : colors.gray;
+  return (
+    <>
+      <NewsIcon kind={item.kind} unread={item.unread} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={text('medium', 14, 20, item.unread ? colors.ink : colors.text2)}>{item.title}</Text>
+        <Text numberOfLines={2} style={item.unread && item.written ? text('pen', 22, 27, colors.pen) : text('regular', 12.5, 18, sub)}>
+          {item.body}
+        </Text>
+        <Text style={text('regular', 11, 16, sub)}>{time}</Text>
+      </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
-  body: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 32 },
-  row: { flexDirection: 'row', gap: 14, paddingVertical: 18, borderBottomWidth: 1, borderBottomColor: colors.border },
+  body: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 32 },
+  unread: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingHorizontal: 8 },
+  day: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 18, paddingBottom: 2 },
+  dayLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.track },
+  row: { flexDirection: 'row', gap: 13, marginTop: 9, paddingVertical: 14, paddingHorizontal: 16 },
+  read: { borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)', backgroundColor: 'rgba(255,255,255,0.04)' },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.orange },
+  blank: { width: 230, height: 94, alignSelf: 'center', justifyContent: 'center', marginTop: 76, paddingLeft: 26, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.muted, transform: [{ rotate: '-2deg' }] },
+  blankCircle: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.muted },
   empty: { ...text('regular', 14, 22, colors.gray, { textAlign: 'center' }), paddingTop: 80 },
 });

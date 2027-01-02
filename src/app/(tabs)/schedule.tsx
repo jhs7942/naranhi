@@ -2,29 +2,42 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { EVENT_COLORS, ScheduleRow } from '@/components/ScheduleRow';
-import { Fab, Icon, IconButton } from '@/components/ui';
+import { Waiting } from '@/components/Waiting';
+import { BigTitle } from '@/components/BigTitle';
+import { PaperCard, Screen, useTabBarSpace } from '@/components/paper';
+import { EVENT_COLORS, EVENT_INKS, ScheduleRow } from '@/components/ScheduleRow';
+import { Icon, IconButton } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
 import type { DateKey, DiaryEntry, Photo, ScheduleEvent } from '@/data/types';
-import { dayCount, fmt, isSunday, meetDDay, nextMeet, parse, today, toKey } from '@/lib/date';
+import { dayCount, fmt, isSunday, parse, today, toKey } from '@/lib/date';
+import { authorsByDate } from '@/lib/group';
 import { colors, text } from '@/theme/tokens';
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** 달마다 다른 바탕 사진 */
+const BACKDROPS = [
+  require('@/assets/months/1.jpg'), require('@/assets/months/2.jpg'), require('@/assets/months/3.jpg'), require('@/assets/months/4.jpg'),
+  require('@/assets/months/5.jpg'), require('@/assets/months/6.jpg'), require('@/assets/months/7.jpg'), require('@/assets/months/8.jpg'),
+  require('@/assets/months/9.jpg'), require('@/assets/months/10.jpg'), require('@/assets/months/11.jpg'), require('@/assets/months/12.jpg'),
+] as number[];
+
+/** 일정 (피그마 D1). 위는 달력, 아래 종이에는 고른 날과 다가오는 일정 */
 
 export default function ScheduleScreen() {
   // ?date=YYYY-MM-DD : 날짜 선택 화면(84:2) 바로 보기
   const params = useLocalSearchParams<{ date?: string }>();
   const now = today();
+  const bottomSpace = useTabBarSpace();
   const [cursor, setCursor] = useState(() => {
     const d = parse(params.date ?? now);
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
   // 짧은 달을 거쳐도 처음 고른 일자를 기억한다 (1/31 → 2/28 → 3/31).
-  const [selectedDay, setSelectedDay] = useState(() => params.date ? parse(params.date).getDate() : null);
+  const [selectedDay, setSelectedDay] = useState(() => parse(params.date ?? now).getDate());
 
-  const { data, reload } = useQuery(async (r) => {
+  const { data, error, reload, refresh } = useQuery(async (r) => {
     const [couple, events, entries, photos] = await Promise.all([
       r.couple.getCouple(),
       r.schedule.listEvents(),
@@ -39,9 +52,7 @@ export default function ScheduleScreen() {
 
   const lastDay = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
   const cells = useMemo(() => monthCells(cursor, lastDay), [cursor, lastDay]);
-  const day = Math.min(selectedDay ?? parse(now).getDate(), lastDay);
-  const targetDate = toKey(new Date(cursor.getFullYear(), cursor.getMonth(), day));
-  const selected = selectedDay === null ? null : targetDate;
+  const selected = toKey(new Date(cursor.getFullYear(), cursor.getMonth(), Math.min(selectedDay, lastDay)));
   const firstPhotoByDate = useMemo(() => {
     const m = new Map<DateKey, Photo>();
     data?.photos.forEach((p) => {
@@ -50,13 +61,12 @@ export default function ScheduleScreen() {
     return m;
   }, [data]);
 
-  if (!data) return <SafeAreaView edges={['top']} style={styles.screen} />;
+  const authors = useMemo(() => authorsByDate(data?.entries ?? []), [data]);
+
+  const backdrop = BACKDROPS[cursor.getMonth()];
+  if (!data) return <Screen backdrop={backdrop} edges={['top']}>{error ? <Waiting failed="일정을 불러오지 못했어요" onRetry={refresh} /> : null}</Screen>;
   const { couple, events, entries } = data;
-  const meet = nextMeet(events, now);
-  const shiftMonth = (delta: number) => {
-    setCursor((c) => new Date(c.getFullYear(), c.getMonth() + delta, 1));
-    setSelectedDay((current) => current ?? parse(now).getDate());
-  };
+  const shiftMonth = (delta: number) => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + delta, 1));
   const selectDate = (date: DateKey) => {
     const d = parse(date);
     setCursor(new Date(d.getFullYear(), d.getMonth(), 1));
@@ -64,37 +74,25 @@ export default function ScheduleScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
-      <View style={styles.header}>
-        <Text style={text('bold', 28, 39.2, colors.ink, { letterSpacing: -0.56 })}>일정</Text>
-        {meet ? (
-          <Pressable accessibilityRole="button" onPress={() => selectDate(meet.date)} style={styles.meet}>
-            <Text style={text('regular', 12.5, 17.5, colors.gray)}>다음 만남</Text>
-            <Text style={text('bold', 17, 23.8)}>{meetDDay(meet, now)}</Text>
-            <Text style={text('regular', 13, 18.2, colors.text2)}>{fmt.monthDayW(meet.date)}</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 88 }}>
-        <View style={styles.monthRow}>
-          <Text style={[text('bold', 17, 23.8), { flex: 1 }]}>{fmt.yearMonth(toKey(cursor))}</Text>
+    <Screen backdrop={backdrop} edges={['top']}>
+      <BigTitle value={cursor.getMonth() + 1} unit="월" note={String(cursor.getFullYear())}>
+        <View style={styles.actions}>
           {/* 다른 날을 골랐거나 다른 달을 보는 중이면 '오늘'로 돌아오는 버튼 */}
-          {(selected && selected !== now) || !now.startsWith(toKey(cursor).slice(0, 7)) ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => selectDate(now)}
-              style={styles.todayPill}>
-              <Text style={text('medium', 13.5, 18.9, colors.text2)}>오늘</Text>
+          {selected !== now ? (
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => selectDate(now)} style={styles.todayPill}>
+              <Text style={text('medium', 12.5, 18, colors.text)}>오늘</Text>
             </Pressable>
           ) : null}
-          <IconButton icon="chevronLeft20" size={20} label="이전 달" onPress={() => shiftMonth(-1)} />
-          <IconButton icon="chevronRight20" size={20} label="다음 달" onPress={() => shiftMonth(1)} />
+          <IconButton icon="chevronLeft20" size={20} box={40} label="이전 달" onPress={() => shiftMonth(-1)} />
+          <IconButton icon="chevronRight20" size={20} box={40} label="다음 달" onPress={() => shiftMonth(1)} />
+          <IconButton icon="plus" size={24} label={`${fmt.monthDay(selected)}에 일정 추가`} onPress={() => router.push({ pathname: '/schedule-add', params: { date: selected } })} />
         </View>
+      </BigTitle>
 
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: bottomSpace }}>
         <View style={styles.weekRow}>
           {WEEK.map((w, i) => (
-            <Text key={w} style={[text('regular', 12, 16.8, i === 0 ? colors.red : colors.gray, { textAlign: 'center' }), styles.col]}>
+            <Text key={w} style={[text('regular', 11, 16, i === 0 ? colors.red : colors.text2, { textAlign: 'center' }), styles.col]}>
               {w}
             </Text>
           ))}
@@ -108,11 +106,11 @@ export default function ScheduleScreen() {
                 date={key}
                 isToday={key === now}
                 isSelected={key === selected}
-                somethingSelected={!!selected && selected !== now}
                 photo={firstPhotoByDate.get(key)}
-                // 일정이 여러 개면 먼저 정한 일정의 색만 보여 준다
+                authors={authors.get(key)}
+                // 일정이 여러 개면 먼저 정한 일정만 보여 준다
                 event={events.find((e) => coversDate(e, key))}
-                onPress={() => setSelectedDay(selected === key ? null : parse(key).getDate())}
+                onPress={() => setSelectedDay(parse(key).getDate())}
               />
             ) : (
               <View key={`blank-${i}`} style={styles.cell} />
@@ -120,26 +118,18 @@ export default function ScheduleScreen() {
           )}
         </View>
 
-        {selected ? (
+        <PaperCard style={styles.paper}>
           <DayDetail
             date={selected}
             dayNo={dayCount(couple.startDate, selected)}
             events={events.filter((e) => coversDate(e, selected))}
             entries={entries.filter((e) => e.date === selected)}
-            photo={firstPhotoByDate.get(selected)}
+            photos={data.photos.filter((p) => p.takenOn === selected)}
           />
-        ) : (
-          <Upcoming events={events.filter((e) => e.date > now)} today={now} />
-        )}
+          <Upcoming events={events.filter((e) => e.date > now && !coversDate(e, selected))} today={now} />
+        </PaperCard>
       </ScrollView>
-
-      <Fab
-        icon="plus"
-        iconSize={26}
-        label={`${fmt.monthDay(targetDate)}에 일정 추가`}
-        onPress={() => router.push({ pathname: '/schedule-add', params: { date: targetDate } })}
-      />
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -159,47 +149,49 @@ function DayCell({
   date,
   isToday,
   isSelected,
-  somethingSelected,
   photo,
+  authors,
   event,
   onPress,
 }: {
   date: DateKey;
   isToday: boolean;
   isSelected: boolean;
-  somethingSelected: boolean;
   photo?: Photo;
+  authors?: ReadonlySet<DiaryEntry['authorId']>;
   event?: ScheduleEvent;
   onPress: () => void;
 }) {
-  const day = parse(date).getDate();
-  // 오늘: 기본은 검정 칸, 다른 날을 고른 동안엔 테두리만
-  const todayFilled = isToday && !somethingSelected;
-  const todayRing = isToday && somethingSelected;
-  const numColor = photo || todayFilled ? colors.white : isSunday(date) ? colors.red : colors.ink;
-  const bold = !!photo || isToday;
+  const starts = event?.date === date || (event && parse(date).getDay() === 0);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${fmt.longDay(date)}`}
+      accessibilityLabel={`${fmt.longDay(date)}${isToday ? ', 오늘' : ''}${event ? `, ${event.title}` : ''}`}
       accessibilityState={{ selected: isSelected }}
       onPress={onPress}
-      style={styles.cell}>
-      <View
-        style={[
-          styles.dayBox,
-          todayFilled && { backgroundColor: colors.ink },
-          (todayRing || (isSelected && !isToday)) && styles.ring,
-        ]}>
-        {photo ? (
-          <View style={[StyleSheet.absoluteFill, { borderRadius: isSelected ? 9 : 11, overflow: 'hidden', margin: isSelected ? 2 : 0 }]}>
-            <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" />
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.22)' }]} />
-          </View>
-        ) : null}
-        <Text style={text(bold ? 'bold' : 'regular', 16, 22.4, numColor)}>{day}</Text>
+      style={[styles.cell, styles.dayCell]}>
+      {photo ? (
+        <>
+          <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.24)' }]} />
+        </>
+      ) : null}
+      <View style={[styles.number, isToday && { backgroundColor: colors.white }]}>
+        <Text style={text(isToday ? 'bold' : 'medium', 11, 16, isToday ? colors.ink : isSunday(date) ? colors.red : colors.text)}>{parse(date).getDate()}</Text>
       </View>
-      <View style={styles.markerSlot}>{event ? <View style={[styles.marker, { backgroundColor: EVENT_COLORS[event.color] }]} /> : null}</View>
+      {event && starts ? (
+        <Text numberOfLines={1} style={[text('pen', 15, 19, colors.text), styles.eventName]}>
+          {event.title}
+        </Text>
+      ) : null}
+      {authors ? (
+        <View style={[styles.dots, event && { bottom: 9 }]}>
+          {authors.has('seo') ? <View style={[styles.dot, { backgroundColor: colors.seo.fg }]} /> : null}
+          {authors.has('do') ? <View style={[styles.dot, { backgroundColor: colors.do.fg }]} /> : null}
+        </View>
+      ) : null}
+      {event ? <View style={[styles.eventLine, { backgroundColor: EVENT_COLORS[event.color] }]} /> : null}
+      {isSelected ? <View pointerEvents="none" style={styles.selected} /> : null}
     </Pressable>
   );
 }
@@ -207,10 +199,11 @@ function DayCell({
 const openEvent = (event: ScheduleEvent) => router.push({ pathname: '/event/[id]', params: { id: event.id } });
 
 function Upcoming({ events, today: now }: { events: ScheduleEvent[]; today: DateKey }) {
+  if (events.length === 0) return null;
   return (
-    <View style={{ paddingTop: 18, paddingHorizontal: 4 }}>
-      <Text style={text('bold', 13, 18.2, colors.gray)}>다가오는 일정</Text>
-      <View style={{ paddingTop: 6 }}>
+    <View style={{ paddingTop: 14 }}>
+      <Text style={text('medium', 12, 17, colors.inkSoft)}>다가오는 일정</Text>
+      <View style={{ paddingTop: 4 }}>
         {events.map((e, i) => (
           <ScheduleRow key={e.id} event={e} today={now} divider={i > 0} onPress={() => openEvent(e)} />
         ))}
@@ -224,77 +217,82 @@ function DayDetail({
   dayNo,
   events,
   entries,
-  photo,
+  photos,
 }: {
   date: DateKey;
   dayNo?: number;
   events: ScheduleEvent[];
   entries: DiaryEntry[];
-  photo?: Photo;
+  photos: Photo[];
 }) {
   const firstText = entries.find((e) => e.body)?.body;
   return (
-    <View style={styles.detail}>
+    <View>
       <View style={styles.detailHead}>
-        <Text style={text('bold', 17, 23.8)}>{fmt.longDay(date)}</Text>
-        {dayNo === undefined || dayNo < 1 ? null : <Text style={text('regular', 13, 18.2, colors.text2)}>{dayNo}일째</Text>}
+        <Text style={text('bold', 16, 23, colors.ink)}>{fmt.longDay(date)}</Text>
+        {dayNo === undefined || dayNo < 1 ? null : <Text style={text('mono', 11, 16, colors.inkSoft)}>{dayNo}일째</Text>}
       </View>
       {events.map((e) => (
         <Pressable key={e.id} accessibilityRole="button" onPress={() => openEvent(e)} style={styles.eventRow}>
-          <View style={[styles.eventBar, { backgroundColor: EVENT_COLORS[e.color] }]} />
+          <View style={[styles.eventBar, { backgroundColor: EVENT_INKS[e.color] }]} />
           <View style={{ flex: 1 }}>
-            <Text numberOfLines={1} style={text('medium', 15.5, 21.7)}>{e.title}</Text>
+            <Text numberOfLines={1} style={text('pen', 23, 28, colors.pen)}>{e.title}</Text>
             {e.memo ? (
-              <Text numberOfLines={1} style={text('regular', 12.5, 17.5, colors.gray)}>
+              <Text numberOfLines={1} style={text('regular', 12.5, 17.5, colors.inkSoft)}>
                 {e.memo}
               </Text>
             ) : null}
           </View>
-          <Icon name="chevronRight16" size={16} />
+          <Icon name="chevronRight16" size={16} tint={colors.inkSoft} />
         </Pressable>
       ))}
-      {entries.length > 0 ? (
+      {entries.length > 0 || photos.length > 0 ? (
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={`이 날의 기록 보기. 사진 ${photos.length}장, 일기 ${entries.length}편`}
           onPress={() => router.push({ pathname: '/record/[date]', params: { date } })}
           style={styles.recordRow}>
-          <View style={styles.recordThumb}>{photo ? <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}</View>
-          <View style={{ flex: 1 }}>
-            <Text style={text('regular', 12.5, 17.5, colors.gray)}>이 날의 기록</Text>
+          {photos.slice(0, 3).map((p) => (
+            <Image key={p.id} source={p.source} style={styles.thumb} contentFit="cover" />
+          ))}
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={text('regular', 12, 17, colors.ink)}>{[photos.length ? `사진 ${photos.length}장` : '', entries.length ? `일기 ${entries.length}편` : ''].filter(Boolean).join(' · ')}</Text>
             {firstText ? (
-              <Text numberOfLines={1} style={text('batang', 15, 22.5)}>
+              <Text numberOfLines={1} style={text('pen', 20, 25, colors.pen)}>
                 {firstText}
               </Text>
             ) : null}
           </View>
-          <Icon name="chevronRight16" size={16} />
         </Pressable>
       ) : null}
-      {events.length === 0 && entries.length === 0 ? (
-        <Text style={[text('regular', 13, 20, colors.gray), { paddingVertical: 16, paddingHorizontal: 4 }]}>이 날은 아직 비어 있어요.</Text>
+      {events.length === 0 && entries.length === 0 && photos.length === 0 ? (
+        <Text style={[text('regular', 13, 20, colors.inkSoft), { paddingVertical: 12 }]}>이 날은 아직 비어 있어요.</Text>
       ) : null}
     </View>
   );
 }
 
+const LINE = 'rgba(255,255,255,0.42)';
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
-  header: { height: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, paddingLeft: 20, paddingRight: 8, paddingBottom: 8 },
-  meet: { flexDirection: 'row', alignItems: 'baseline', gap: 6, paddingHorizontal: 8, minHeight: 44, paddingTop: 4, borderRadius: 12 },
-  monthRow: { height: 44, flexDirection: 'row', alignItems: 'center', paddingLeft: 6 },
-  todayPill: { height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.surface, justifyContent: 'center', marginRight: 4 },
-  weekRow: { flexDirection: 'row', paddingVertical: 6 },
+  actions: { flexDirection: 'row', alignItems: 'center' },
+  todayPill: { height: 28, paddingHorizontal: 11, borderRadius: 14, borderWidth: 1, borderColor: LINE, justifyContent: 'center', marginRight: 2 },
+  weekRow: { flexDirection: 'row', paddingTop: 6, paddingBottom: 5 },
   col: { width: `${100 / 7}%` },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: `${100 / 7}%`, height: 52, alignItems: 'center', paddingTop: 3 },
-  dayBox: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  ring: { boxShadow: `inset 0px 0px 0px 1.5px ${colors.ink}` },
-  markerSlot: { height: 10, paddingTop: 2, justifyContent: 'center' },
-  marker: { width: 10, height: 3, borderRadius: 2 },
-  detail: { marginTop: 8, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.border },
-  detailHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 4 },
-  eventRow: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, paddingTop: 6, paddingHorizontal: 4 },
-  eventBar: { width: 4, height: 34, borderRadius: 2 },
-  recordRow: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 64, paddingHorizontal: 4 },
-  recordThumb: { width: 44, height: 44, borderRadius: 9, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingLeft: 1, paddingTop: 1 },
+  cell: { width: `${100 / 7}%`, height: 62 },
+  // 이웃 칸과 선이 겹쳐 두꺼워지지 않게 1px씩 포갠다
+  dayCell: { marginTop: 0, borderRightWidth: 1, borderBottomWidth: 1, borderColor: LINE, boxShadow: `-1px -1px 0px 0px ${LINE}` },
+  number: { position: 'absolute', right: 2, top: 2, minWidth: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  eventName: { position: 'absolute', left: 3, right: 2, top: 26 },
+  eventLine: { position: 'absolute', left: 2, right: 2, bottom: 3, height: 3 },
+  dots: { position: 'absolute', left: 5, bottom: 7, flexDirection: 'row', gap: 3 },
+  dot: { width: 5, height: 5, borderRadius: 3 },
+  selected: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderWidth: 2.5, borderColor: colors.white },
+  paper: { marginTop: 18, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16, minHeight: 180 },
+  detailHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  eventRow: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 52, paddingVertical: 5 },
+  eventBar: { width: 3, height: 30 },
+  recordRow: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 54, marginTop: 8 },
+  thumb: { width: 54, height: 54, marginRight: 1, backgroundColor: colors.inkLine },
 });

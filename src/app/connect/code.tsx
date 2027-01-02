@@ -54,20 +54,21 @@ export default function CodeScreen() {
   return (
     <ConnectLayout
       header="둘의 일기장"
+      step={3}
       title="초대받고 오셨나요?"
       subtitle={'상대에게 받은 코드를 입력해주세요.\n같이 쓸 일기장을 찾아드릴게요.'}
       onBack={() => backOr('/connect/birthday')}
       footer={
         <>
-          <PrimaryButton label={problem ? '다시 확인하기' : '같이 쓰기'} disabled={chars.length < 6 || busy} onPress={check} />
+          <PrimaryButton label={problem ? '다시 확인하기' : '초대한 사람 확인'} disabled={chars.length < 6 || busy} onPress={check} />
           <OutlineButton label="내 코드 보내기" onPress={sendMine} />
         </>
       }>
       <Text style={text('regular', 11, 18, colors.gray, { paddingTop: 36 })}>받은 초대 코드</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="코드 입력" onPress={() => input.current?.focus()} style={styles.boxes}>
         {[0, 1, 2, 3, 4, 5].map((i) => (
-          <View key={i} style={[styles.box, i === chars.length && { borderColor: colors.ink }, problem ? { borderColor: colors.warnBorder } : null]}>
-            <Text style={text('bold', 25, 30)}>{chars[i] ?? ''}</Text>
+          <View key={i} style={[styles.box, i === 1 && { marginRight: 8 }, i === chars.length && styles.boxNow, !!chars[i] && styles.boxFilled, problem ? { borderColor: colors.dangerText, borderWidth: 2 } : null]}>
+            <Text style={text('monoSemiBold', 25, 32, colors.ink)}>{chars[i] ?? ''}</Text>
           </View>
         ))}
       </Pressable>
@@ -84,29 +85,22 @@ export default function CodeScreen() {
       />
       {problem ? (
         <View accessibilityLiveRegion="polite" style={styles.problem}>
-          <Icon name="x" size={15} tint={colors.warn} style={{ marginTop: 3 }} />
-          <Text style={text('regular', 12, 21, colors.warn, { flex: 1 })}>{problem}</Text>
+          <Icon name="x" size={15} tint={colors.dangerText} style={{ marginTop: 3 }} />
+          <Text style={text('regular', 12, 21, colors.dangerText, { flex: 1 })}>{problem}</Text>
         </View>
       ) : (
-        <Text style={text('regular', 11, 19, colors.gray, { paddingTop: 12 })}>영문과 숫자로 된 여섯 자리 코드예요.</Text>
+        <Text style={text('regular', 11, 19, colors.gray, { paddingTop: 12 })}>{'영문과 숫자로 된 여섯 자리 코드예요.\n코드가 없다면 내 초대 코드를 보내도 돼요.'}</Text>
       )}
-      <View style={styles.hint}>
-        {problem ? null : (
-          <>
-            <Icon name="heartOutline" size={18} tint={colors.gray} />
-            <Text style={text('regular', 11, 19, colors.gray)}>코드가 없다면 내 초대 코드를 보내도 돼요.</Text>
-          </>
-        )}
-      </View>
     </ConnectLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  boxes: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  box: { flex: 1, height: 61, borderRadius: 9, borderWidth: 1, borderColor: colors.photoBg, alignItems: 'center', justifyContent: 'center' },
+  boxes: { flexDirection: 'row', gap: 7, marginTop: 10 },
+  box: { flex: 1, height: 61, borderRadius: 9, borderWidth: 1, borderColor: colors.photoBg, backgroundColor: 'rgba(20,15,14,0.55)', alignItems: 'center', justifyContent: 'center' },
+  boxNow: { borderWidth: 2, borderColor: colors.orange },
+  boxFilled: { backgroundColor: colors.paper, borderColor: colors.paper },
   // 글자는 위의 칸에 그리고, 실제 입력창은 보이지 않게 둔다
   hidden: { position: 'absolute', opacity: 0, width: 1, height: 1 },
   problem: { flexDirection: 'row', gap: 7, paddingTop: 12 },
-  hint: { marginTop: 30, paddingTop: 20, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

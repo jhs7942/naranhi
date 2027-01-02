@@ -3,13 +3,16 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ConnectLayout, PrimaryButton } from '@/components/connect/ConnectLayout';
-import { MonthCalendar } from '@/components/MonthCalendar';
+import { DateWheel } from '@/components/DateWheel';
+import { DayTicket } from '@/components/paper';
 import { useToast } from '@/components/Toast';
 import { useRepositories } from '@/data/DataProvider';
 import type { DateKey } from '@/data/types';
 import { backOr } from '@/lib/connectFlow';
-import { parse, today, weekday } from '@/lib/date';
+import { dayCount, parse, today, weekday } from '@/lib/date';
 import { colors, text } from '@/theme/tokens';
+
+const MIN_YEAR = 1950;
 
 /** 커플 연결 2 · 처음 만난 날. 초대하는 사람만 거친다 */
 export default function StartDateScreen() {
@@ -44,28 +47,25 @@ export default function StartDateScreen() {
   return (
     <ConnectLayout
       header="함께 쓰기"
+      step={3}
       title="우리가 처음 만난 날"
-      subtitle="이날부터 함께한 날을 세어둘게요."
       onBack={() => backOr('/connect/birthday')}
-      footer={<PrimaryButton label="이 날짜로 할게요" disabled={saving} onPress={save} />}>
-      <View style={styles.card}>
-        <Text style={text('regular', 11, 16, colors.gray)}>처음 만난 날</Text>
-        <View style={styles.date}>
-          <Text style={text('bold', 18, 27)}>
-            {d.getFullYear()}년 {d.getMonth() + 1}월 {d.getDate()}일
-          </Text>
-          <Text style={text('regular', 12, 23, colors.gray)}>{weekday(value)}요일</Text>
-        </View>
+      footer={<PrimaryButton label="이 날짜로 할게요" busy={saving} onPress={save} />}>
+      <View style={styles.date}>
+        <Text style={text('numeral', 42, 54, colors.text, { letterSpacing: -1.5 })}>
+          {d.getFullYear()}. {String(d.getMonth() + 1).padStart(2, '0')}. {String(d.getDate()).padStart(2, '0')}
+        </Text>
+        <Text style={text('regular', 12, 17, colors.gray, { paddingBottom: 10 })}>{weekday(value)}요일</Text>
       </View>
-      <View style={{ paddingTop: 20 }}>
-        <MonthCalendar value={value} max={today()} onChange={setPicked} />
+      <DateWheel value={value} minYear={MIN_YEAR} max={today()} onChange={setPicked} />
+      <View style={styles.ticket}>
+        <DayTicket dayNo={dayCount(value, today()) ?? 1} tilt={-3} />
       </View>
-      <Text style={text('regular', 11, 19, colors.gray, { paddingTop: 16 })}>정확히 기억나지 않으면 나중에 바꿔도 괜찮아요.</Text>
     </ConnectLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { marginTop: 17, height: 90, borderRadius: 12, backgroundColor: colors.surface, paddingHorizontal: 18, justifyContent: 'center', gap: 4 },
-  date: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  date: { flexDirection: 'row', alignItems: 'flex-end', gap: 9, paddingTop: 34, paddingBottom: 20 },
+  ticket: { alignItems: 'flex-start', paddingTop: 22 },
 });

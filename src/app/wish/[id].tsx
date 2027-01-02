@@ -3,8 +3,8 @@ import * as Linking from 'expo-linking';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Screen } from '@/components/paper';
 import { PrimaryButton } from '@/components/connect/ConnectLayout';
 import { useToast } from '@/components/Toast';
 import { Icon, ScreenHeader } from '@/components/ui';
@@ -28,14 +28,14 @@ export default function WishScreen() {
   }, [id]);
   useFocusEffect(useCallback(() => reload(), [reload]));
 
-  if (!data) return <SafeAreaView style={styles.screen} />;
+  if (!data) return <Screen />;
   const { couple, wish, event, photos, entries } = data;
   if (!wish) {
     return (
-      <SafeAreaView style={styles.screen}>
+      <Screen>
         <ScreenHeader title="같이 하고 싶은 일" />
         <Text style={text('regular', 14, 23, colors.gray, { textAlign: 'center', paddingTop: 160 })}>지워진 위시예요</Text>
-      </SafeAreaView>
+      </Screen>
     );
   }
   return wish.done ? <DoneWish wish={wish} event={event} photos={photos} entries={entries} /> : <GoalDetail wish={wish} event={event} couple={couple} onChanged={reload} />;
@@ -64,10 +64,10 @@ function GoalDetail({ wish, event, couple, onChanged }: { wish: WishItem; event?
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <Screen>
       <ScreenHeader title="같이 하고 싶은 일" action={{ label: '수정', onPress: edit }} />
       <ScrollView contentContainerStyle={styles.body}>
-        <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8 })}>{wish.title}</Text>
+        <Text style={text('bold', 28, 39, colors.text, { letterSpacing: -0.8 })}>{wish.title}</Text>
         {author ? (
           <Text style={text('regular', 14, 23, colors.gray, { paddingTop: 8 })}>
             {wish.createdAt ? `${fmt.monthDay(toKey(new Date(wish.createdAt)))}에 ` : ''}
@@ -93,8 +93,8 @@ function GoalDetail({ wish, event, couple, onChanged }: { wish: WishItem; event?
           {wish.subGoals.map((sub) => (
             <View key={sub.id} style={styles.sub}>
               <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: sub.done, disabled: busy }} disabled={busy} onPress={() => run(repos.wishlist.toggleSubGoal(wish.id, sub.id))} style={styles.subMain}>
-                <View style={[styles.check, sub.done ? { backgroundColor: colors.ink } : { borderWidth: 1.2, borderColor: colors.checkbox }]}>{sub.done ? <Icon name="checkWhite" size={11} /> : null}</View>
-                <Text style={text('regular', 13, 19, sub.done ? colors.gray : colors.ink, { flex: 1 })}>{sub.title}</Text>
+                <View style={[styles.check, sub.done ? { backgroundColor: colors.button } : { borderWidth: 1.2, borderColor: colors.checkbox }]}>{sub.done ? <Icon name="checkWhite" size={11} /> : null}</View>
+                <Text style={text('regular', 13, 19, sub.done ? colors.gray : colors.text, { flex: 1 })}>{sub.title}</Text>
               </Pressable>
               {sub.link ? <LinkButton url={sub.link} label={`${sub.title} 링크 열기`} /> : null}
             </View>
@@ -133,9 +133,9 @@ function GoalDetail({ wish, event, couple, onChanged }: { wish: WishItem; event?
         ) : null}
       </ScrollView>
       <View style={styles.footer}>
-        <PrimaryButton label="위시리스트 완료" disabled={busy} onPress={() => run(repos.wishlist.toggleItem(wish.id))} />
+        <PrimaryButton label="이뤘어요" busy={busy} onPress={() => run(repos.wishlist.toggleItem(wish.id))} />
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -170,13 +170,10 @@ function DoneWish({ wish, event, photos, entries }: { wish: WishItem; event?: Sc
     }
   };
   return (
-    <SafeAreaView style={styles.screen}>
+    <Screen>
       <ScreenHeader title="같이 이룬 일" action={{ label: '되돌리기', onPress: undo }} />
       <ScrollView contentContainerStyle={{ alignItems: 'center', paddingTop: 28, paddingBottom: 20 }}>
-        <View style={styles.badge}>
-          <Icon name="wand" size={52} />
-        </View>
-        <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8, textAlign: 'center', paddingTop: 18 })}>우리, 이거 해냈네</Text>
+        <Text style={text('bold', 28, 39, colors.text, { letterSpacing: -0.8, textAlign: 'center' })}>우리, 이거 해냈네</Text>
         <Text style={text('regular', 13, 20, colors.gray, { textAlign: 'center', paddingTop: 6, paddingHorizontal: 24 })}>{wish.title}</Text>
         {date ? <Text style={text('regular', 12, 17, colors.gray, { paddingTop: 6 })}>{fmt.fullDay(date)}</Text> : null}
         {photos.length ? (
@@ -228,12 +225,11 @@ function DoneWish({ wish, event, photos, entries }: { wish: WishItem; event?: Sc
           <Text style={text('regular', 12, 17, colors.gray)}>이룬 것 보러 가기</Text>
         </Pressable>
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
   body: { paddingHorizontal: 24, paddingTop: 28, paddingBottom: 20 },
   progressHead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingTop: 26, paddingBottom: 10 },
   track: { height: 3, borderRadius: 2, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
@@ -245,7 +241,6 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, padding: 16, borderRadius: 12, backgroundColor: colors.surface },
   footer: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 12 },
   textButton: { height: 44, alignItems: 'center', justifyContent: 'center' },
-  badge: { width: 76, height: 76, borderRadius: 38, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   photo: { height: 256, marginHorizontal: 14, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   diary: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
 });

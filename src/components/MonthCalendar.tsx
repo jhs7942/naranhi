@@ -8,7 +8,7 @@ import { colors, text } from '@/theme/tokens';
 
 import { DateWheel } from './DateWheel';
 
-const SUNDAY = '#d88b86';
+const SUNDAY = '#ff9a8a';
 const MIN_YEAR = 1950;
 
 /**
@@ -81,8 +81,8 @@ export function MonthCalendar({ value, max, onChange }: { value: DateKey; max: D
                 disabled={future}
                 onPress={() => pick(key)}
                 style={[styles.cell, styles.day]}>
-                <View style={[styles.circle, selected && { backgroundColor: colors.ink }]}>
-                  <Text style={selected ? text('bold', 13, 18, colors.white) : text('regular', 13, 18, future ? colors.disabled : colors.text2)}>{day}</Text>
+                <View style={[styles.circle, selected && { backgroundColor: colors.button }]}>
+                  <Text style={selected ? text('bold', 13, 18, colors.buttonInk) : text('regular', 13, 18, future ? colors.disabled : colors.text2)}>{day}</Text>
                 </View>
               </Pressable>
             );

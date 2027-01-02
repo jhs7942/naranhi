@@ -7,6 +7,8 @@ import type {
   Invite,
   InvitePreview,
   InviteStatus,
+  LeagueDivision,
+  LeagueState,
   MemberId,
   NewDiaryEntry,
   NewPhoto,
@@ -15,6 +17,8 @@ import type {
   Notice,
   NotifySettings,
   Photo,
+  QuizAnswer,
+  QuizDay,
   ScheduleEvent,
   WishGoalInput,
   WishItem,
@@ -71,6 +75,8 @@ export interface DiaryRepository {
   /** 내가 쓴 글을 지운다. 붙어 있던 사진은 사진첩에 남는다 */
   deleteEntry(entryId: string): Promise<void>;
   toggleHeart(entryId: string, memberId: MemberId): Promise<DiaryEntry>;
+  /** 아직 기기에만 있는 글과 사진을 지금 올린다. 다 올라가지 않으면 오류를 던진다 */
+  uploadPending(): Promise<void>;
 }
 
 export interface PhotoRepository {
@@ -112,6 +118,23 @@ export interface WishlistRepository {
   remove(selection: WishSelection): Promise<void>;
 }
 
+/** 주간 리그. 점수와 순위는 서버가 매기고 앱은 읽기만 한다 */
+export interface LeagueRepository {
+  getLeague(): Promise<LeagueState>;
+  /** 모두 참가한다. 별명은 자동으로 정해진다. 온보딩에서 돌아와 다른 쪽을 고르면 그쪽으로 다시 들어간다 */
+  join(division: LeagueDivision): Promise<void>;
+  /** 지난주 결과를 봤다고 이 기기에 적는다 */
+  markResultSeen(weekStart: DateKey): Promise<void>;
+}
+
+/** 사진 퀴즈. 문제는 lib/quiz가 날짜로 정하고, 여기서는 고른 답만 다룬다 */
+export interface QuizRepository {
+  /** 서버에 퀴즈가 아직 없으면 undefined. 화면은 퀴즈를 숨긴다 */
+  getDay(day: DateKey): Promise<QuizDay | undefined>;
+  /** 채점 결과를 돌려준다. 한 번 고르면 바꿀 수 없다 */
+  answer(day: DateKey, question: string, pick: string): Promise<QuizAnswer>;
+}
+
 /** 기기 로컬 설정. 서버와 동기화하지 않는다. */
 export interface SettingsStore {
   getAlbumTheme(): Promise<AlbumTheme>;
@@ -132,5 +155,7 @@ export interface Repositories {
   schedule: ScheduleRepository;
   wishlist: WishlistRepository;
   notices: NoticeRepository;
+  league: LeagueRepository;
+  quiz: QuizRepository;
   settings: SettingsStore;
 }

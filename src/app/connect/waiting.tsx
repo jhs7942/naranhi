@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ConnectLayout, OutlineButton, PrimaryButton, useNow } from '@/components/connect/ConnectLayout';
+import { NameCard } from '@/components/paper';
 import { useToast } from '@/components/Toast';
-import { Icon } from '@/components/ui';
 import { useRepositories } from '@/data/DataProvider';
 import type { Invite } from '@/data/types';
 import { backOr, remaining, resetTo, SHARE_NOTICE, shareInvite, skipConnect } from '@/lib/connectFlow';
@@ -21,6 +21,7 @@ export default function WaitingScreen() {
   const toast = useToast();
   const now = useNow();
   const [invite, setInvite] = useState<Invite | undefined>(undefined);
+  const [myName, setMyName] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     let alive = true;
@@ -28,7 +29,9 @@ export default function WaitingScreen() {
       repos.couple
         .getCouple()
         .then((couple) => {
-          if (alive && couple.members.length >= 2) resetTo('/connect/done');
+          if (!alive) return;
+          setMyName(couple.members.find((m) => m.id === couple.meId)?.name);
+          if (couple.members.length >= 2) resetTo('/connect/done');
         })
         .catch(() => undefined);
     check();
@@ -82,46 +85,35 @@ export default function WaitingScreen() {
           <OutlineButton label="기다리는 동안 먼저 쓰기" onPress={leave} />
         </>
       }>
-      <View style={styles.card}>
-        <View style={styles.people}>
-          <View style={styles.person}>
-            <Text style={text('medium', 13, 18)}>나</Text>
-            <Text style={text('regular', 10, 18, colors.gray)}>초대했어요</Text>
-          </View>
+      <View style={styles.people}>
+        <NameCard name={myName} note="나 · 초대했어요" tilt={-3} style={styles.person} />
+        <View style={[styles.person, styles.waiting]}>
           <View style={styles.dots}>
             {[0, 1, 2].map((i) => (
               <View key={i} style={styles.dot} />
             ))}
           </View>
-          <View style={styles.person}>
-            <Text style={text('medium', 13, 18)}>같이 쓸 사람</Text>
-            <Text style={text('regular', 10, 18, colors.gray)}>기다리는 중</Text>
-          </View>
-        </View>
-        <View style={styles.code}>
-          <Text style={text('regular', 11, 18, colors.gray)}>내 초대 코드</Text>
-          <Text style={text('medium', 15, 20, colors.ink, { letterSpacing: 1.5 })}>{invite?.code.replace('-', '') ?? ' '}</Text>
-          <Text style={text('regular', 10, 18, colors.gray)}>{invite ? `${remaining(invite.expiresAt, now)} 후 만료` : ' '}</Text>
+          <Text style={text('regular', 11, 16, colors.text2)}>기다리는 중</Text>
         </View>
       </View>
-      <View style={styles.notice}>
-        <Icon name="bell" size={18} tint={colors.warnBorder} />
-        <Text style={text('regular', 11, 19, colors.gray)}>연결되면 알림으로 알려드릴게요.</Text>
+      <View style={styles.code}>
+        <Text style={text('regular', 12, 18, colors.gray)}>내 초대 코드</Text>
+        <Text style={text('monoSemiBold', 19, 26, colors.text, { letterSpacing: 1.5 })}>{invite?.code.replace('-', '') ?? ' '}</Text>
+        <Text style={text('regular', 12, 18, colors.gray)}>{invite ? `${remaining(invite.expiresAt, now)} 남음` : ' '}</Text>
       </View>
       <Pressable accessibilityRole="button" onPress={cancel} hitSlop={12} style={styles.cancel}>
-        <Text style={text('regular', 11, 16, colors.warn)}>초대 취소</Text>
+        <Text style={text('regular', 13, 19, colors.dangerText)}>초대 취소</Text>
       </Pressable>
     </ConnectLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { marginTop: 66, height: 207, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 18 },
-  people: { flex: 1.45, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  person: { width: 100, alignItems: 'center', gap: 18 },
-  dots: { width: 62, flexDirection: 'row', justifyContent: 'center', gap: 7, paddingBottom: 22 },
-  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.checkbox },
-  code: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.border },
-  notice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingTop: 22 },
-  cancel: { alignSelf: 'center', paddingTop: 16 },
+  people: { flexDirection: 'row', justifyContent: 'center', gap: 16, paddingTop: 52 },
+  person: { flex: 1, maxWidth: 152, minHeight: 124 },
+  waiting: { paddingHorizontal: 16, paddingVertical: 12, justifyContent: 'center', borderWidth: 1, borderStyle: 'dashed', borderColor: colors.muted, transform: [{ rotate: '3deg' }] },
+  dots: { height: 38, flexDirection: 'row', alignItems: 'center', gap: 20 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.muted },
+  code: { minHeight: 60, marginTop: 50, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 20, borderWidth: 1, borderColor: colors.buttonPlainBorder, backgroundColor: colors.buttonPlain },
+  cancel: { alignSelf: 'center', paddingTop: 44 },
 });

@@ -1,19 +1,28 @@
-import { Image } from 'expo-image';
+import { StyleSheet, View } from 'react-native';
 
 import type { NewsItem } from '@/lib/news';
+import { colors } from '@/theme/tokens';
+import type { IconName } from './icons';
+import { Icon } from './ui';
 
-const heart = require('@/assets/figma/news-heart.png');
-
-/** 소식 종류별 그림. 둥근 바탕까지 그림에 들어 있다 */
-const SOURCES: Record<NewsItem['kind'], number> = {
-  entry: require('@/assets/figma/news-entry.png'),
-  miss: heart,
-  heart,
-  schedule: require('@/assets/figma/news-schedule.png'),
-  photo_deleted: require('@/assets/figma/news-photo.png'),
-  disconnected: heart,
+const ICONS: Record<NewsItem['kind'], IconName> = {
+  entry: 'pencil',
+  miss: 'heartOutline',
+  heart: 'heartOutline',
+  schedule: 'noteSchedule',
+  photo_deleted: 'noteAlbum',
+  disconnected: 'unlink',
 };
 
-export function NewsIcon({ kind }: { kind: NewsItem['kind'] }) {
-  return <Image source={SOURCES[kind]} style={{ width: 35, height: 35 }} />;
+/** 소식 종류별 그림. 종이 위의 안 읽은 소식은 파란 펜 동그라미 안에 그린다 */
+export function NewsIcon({ kind, unread = true }: { kind: NewsItem['kind']; unread?: boolean }) {
+  return (
+    <View style={[styles.circle, unread && { borderColor: colors.pen }]}>
+      <Icon name={ICONS[kind]} size={17} tint={unread ? colors.pen : colors.gray} />
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  circle: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+});

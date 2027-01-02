@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { colors, text } from '@/theme/tokens';
+import { Icon } from '@/components/ui';
+import { colors } from '@/theme/tokens';
 
 /**
- * 브금 켜기/끄기 버튼 (일기 작성 화면 오른쪽 위).
+ * 브금 켜기/끄기 버튼 (일기 작성 화면 아래 막대).
  * 켜져 있으면 진한 음표, 꺼져 있으면 흐린 음표에 빗금을 그어 상태가 한눈에 보이게 한다
  */
 export function BgmToggle({ on, onPress }: { on: boolean; onPress: () => void }) {
@@ -14,19 +15,17 @@ export function BgmToggle({ on, onPress }: { on: boolean; onPress: () => void })
       accessibilityState={{ checked: on }}
       hitSlop={6}
       onPress={onPress}
-      style={[styles.pill, on && styles.pillOn]}>
+      style={styles.button}>
       <View>
-        <Text style={text('bold', 14, 18, on ? colors.ink : colors.hint)}>♪</Text>
+        <Icon name="music" size={22} tint={on ? colors.text : colors.hint} />
         {/* 꺼져 있을 때 음표 위에 빗금 */}
         {on ? null : <View style={styles.slash} />}
       </View>
-      <Text style={text('medium', 12.5, 16, on ? colors.ink : colors.hint)}>{on ? '음악 켜짐' : '음악 꺼짐'}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: colors.surface },
-  pillOn: { backgroundColor: colors.surfaceAlt },
-  slash: { position: 'absolute', left: -1, top: 8, width: 12, height: 1.5, backgroundColor: colors.hint, transform: [{ rotate: '-45deg' }] },
+  button: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
+  slash: { position: 'absolute', left: 0, top: 10, width: 22, height: 1.5, backgroundColor: colors.hint, transform: [{ rotate: '-45deg' }] },
 });

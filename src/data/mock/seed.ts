@@ -172,7 +172,7 @@ export const seedWishes: WishItem[] = [
   { id: 'w-5', title: '같이 김장하기', done: false, addedBy: 'do', subGoals: [] },
   { id: 'w-6', title: '첫눈 오는 날 남산 가기', done: false, addedBy: 'seo', subGoals: [] },
   { id: 'w-7', title: '서로 요리 하나씩 가르쳐 주기', done: false, addedBy: 'do', subGoals: [] },
-  { id: 'w-8', title: '퇴근길 붕어빵 집 찾기', done: true, addedBy: 'do', subGoals: [] },
+  { id: 'w-8', title: '퇴근길 붕어빵 집 찾기', done: true, doneAt: '2026-12-02T21:40:00+09:00', addedBy: 'do', subGoals: [] },
   {
     id: 'w-9',
     title: '성수에서 하루 데이트',
@@ -185,7 +185,7 @@ export const seedWishes: WishItem[] = [
     ],
   },
   { id: 'w-10', title: '서로에게 손편지 써주기', done: true, addedBy: 'seo', subGoals: [] },
-  { id: 'w-11', title: '한강 야경 보면서 걷기', done: true, addedBy: 'do', subGoals: [] },
+  { id: 'w-11', title: '한강 야경 보면서 걷기', done: true, doneAt: '2026-10-17T21:00:00+09:00', addedBy: 'do', subGoals: [] },
   { id: 'w-12', title: '속초 바다 보기', done: true, addedBy: 'seo', subGoals: [] },
 ];
 

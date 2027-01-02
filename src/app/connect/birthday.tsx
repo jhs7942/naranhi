@@ -5,7 +5,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import { ConnectLayout, OutlineButton, PrimaryButton } from '@/components/connect/ConnectLayout';
 import { DateWheel } from '@/components/DateWheel';
 import { useToast } from '@/components/Toast';
-import { Icon } from '@/components/ui';
 import { useRepositories } from '@/data/DataProvider';
 import { parse, today } from '@/lib/date';
 import { colors, text } from '@/theme/tokens';
@@ -43,6 +42,7 @@ export default function BirthdayScreen() {
   return (
     <ConnectLayout
       header="함께 쓰기"
+      step={2}
       title="생일도 같이 챙겨요"
       subtitle={'생일을 알려주세요.\n나중에 설정에서 바꿀 수 있어요.'}
       onBack={router.canGoBack() ? () => router.back() : undefined}
@@ -53,20 +53,17 @@ export default function BirthdayScreen() {
           <OutlineButton label="초대 코드를 받았어요" onPress={() => next('/connect/code')} />
         </>
       }>
-      <View style={{ paddingTop: 34 }}>
-        <DateWheel value={value} minYear={MIN_YEAR} max={today()} onChange={setValue} />
-      </View>
       <View style={styles.summary}>
-        <Icon name="calendarSm" size={17} tint={colors.text2} />
-        <Text style={text('regular', 13, 22, colors.text2, { flex: 1 })}>
-          {d.getFullYear()}년 {d.getMonth() + 1}월 {d.getDate()}일
+        <Text style={text('numeral', 42, 54, colors.text, { letterSpacing: -1.5 })}>
+          {d.getFullYear()}. {String(d.getMonth() + 1).padStart(2, '0')}. {String(d.getDate()).padStart(2, '0')}
         </Text>
-        <Text style={text('regular', 11, 22, colors.gray)}>양력</Text>
+        <Text style={text('regular', 12, 17, colors.gray, { paddingBottom: 10 })}>양력</Text>
       </View>
+      <DateWheel value={value} minYear={MIN_YEAR} max={today()} onChange={setValue} />
     </ConnectLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  summary: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 22 },
+  summary: { flexDirection: 'row', alignItems: 'flex-end', gap: 9, paddingTop: 34, paddingBottom: 20 },
 });
