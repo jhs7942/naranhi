@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { PaperCard } from '@/components/paper';
@@ -50,7 +50,7 @@ export function Question({ question, answer, busyPick, onPick, next, onNext }: {
         <View style={[styles.choices, isPair && styles.pair, low && styles.choicesLow, !question.photo && !question.entry && { paddingTop: 34 }]}>
           {question.choices.map((choice, i) => {
             const isAnswer = answer?.answer === choice.pick;
-            const state = { right: isAnswer, missed: !!answer && answer.pick === choice.pick && !isAnswer, dim: answer ? !isAnswer : !!busyPick && busyPick !== choice.pick };
+            const state = { busy: busyPick === choice.pick, right: isAnswer, missed: !!answer && answer.pick === choice.pick && !isAnswer, dim: answer ? !isAnswer : !!busyPick && busyPick !== choice.pick };
             return (
               <Pressable
                 key={choice.pick}
@@ -84,6 +84,8 @@ function choiceLabel(choice: QuizChoice, index: number, answer?: QuizAnswer): st
 }
 
 interface ChoiceState {
+  /** 골라서 채점을 기다리는 중 */
+  busy: boolean;
   /** 정답 */
   right: boolean;
   /** 내가 골랐지만 틀린 답 */
@@ -91,7 +93,7 @@ interface ChoiceState {
   dim: boolean;
 }
 
-function TextChoice({ choice, isMonth, showDate, low, right, missed, dim }: ChoiceState & { choice: QuizChoice; isMonth: boolean; showDate: boolean; low: boolean }) {
+function TextChoice({ choice, isMonth, showDate, low, busy, right, missed, dim }: ChoiceState & { choice: QuizChoice; isMonth: boolean; showDate: boolean; low: boolean }) {
   const note = isMonth ? choice.pick.slice(0, 4) : showDate && choice.date ? fmt.dotFull(choice.date) : undefined;
   return (
     <PaperCard style={[styles.choice, low && styles.choiceLow, dim && styles.dim]}>
@@ -99,12 +101,13 @@ function TextChoice({ choice, isMonth, showDate, low, right, missed, dim }: Choi
         {choice.label}
       </Text>
       {note ? <Text style={text('mono', 11, 16, colors.inkSoft)}>{note}</Text> : null}
+      {busy ? <ActivityIndicator size="small" color={colors.pen} /> : null}
       {right ? <Icon name="checkRadio" size={13} tint={colors.pen} /> : null}
     </PaperCard>
   );
 }
 
-function PhotoChoice({ photo, date, tilt, right, missed, dim }: ChoiceState & { photo: Photo; date?: DateKey; tilt: number }) {
+function PhotoChoice({ photo, date, tilt, busy, right, missed, dim }: ChoiceState & { photo: Photo; date?: DateKey; tilt: number }) {
   return (
     <PaperCard tilt={tilt} style={[styles.photoChoice, dim && styles.dim]}>
       <View style={styles.crop}>
@@ -112,6 +115,7 @@ function PhotoChoice({ photo, date, tilt, right, missed, dim }: ChoiceState & { 
       </View>
       <View style={styles.photoDate}>
         {date ? <Text style={text('bold', 13, 19, colors.ink, { textDecorationLine: missed ? 'line-through' : 'none' })}>{fmt.dotFull(date)}</Text> : null}
+        {busy ? <ActivityIndicator size="small" color={colors.pen} /> : null}
         {right ? <Icon name="checkRadio" size={12} tint={colors.pen} /> : null}
       </View>
     </PaperCard>

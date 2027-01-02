@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -81,9 +81,11 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => reloadQuiz(), [reloadQuiz]));
   /** 방금 푼 날. 다 풀어도 결과를 접을 때까지 퀴즈를 보여 준다 */
   const [solvingDay, setSolvingDay] = useState<DateKey>();
+  /** 채점이 안 돼 퀴즈를 미뤘다. 당겨서 새로고침하거나 앱을 다시 켜면 퀴즈가 돌아온다 */
+  const [skipped, setSkipped] = useState(false);
   const todayQuiz = quiz.data?.quiz;
   const remaining = data && quiz.data && todayQuiz ? remainingQuestions(data.records, quiz.data.day, todayQuiz) : [];
-  const showQuiz = !demo && !!todayQuiz && (remaining.length > 0 || solvingDay === quiz.data?.day);
+  const showQuiz = !demo && !skipped && !!todayQuiz && (remaining.length > 0 || solvingDay === quiz.data?.day);
   // 노트가 잠깐 보였다가 퀴즈로 바뀌지 않게, 둘 중 무엇을 보여 줄지 정해질 때까지 기다린다
   const deciding = !demo && !error && (!data || quiz.loading);
 
@@ -94,7 +96,9 @@ export default function HomeScreen() {
   });
   const { reload: reloadLeague } = league;
   useFocusEffect(useCallback(() => reloadLeague(), [reloadLeague]));
-  const [joined, setJoined] = useState(false);
+  const [asked, setAsked] = useState(false);
+  // 홈 위에 작성기 같은 다른 화면이 열려 있으면 띄우지 않는다. 쓰던 글을 덮지 않게
+  const focused = useIsFocused();
 
   // 종 아이콘의 안 읽은 표시. 홈 화면이 늦게 뜨지 않게 따로 불러온다
   const { data: hasNews, reload: reloadNews } = useQuery(async (r) => {
@@ -106,7 +110,9 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = async () => {
     setRefreshing(true);
-    await refresh();
+    reloadLeague();
+    await Promise.all([refresh(), quiz.refresh()]);
+    setSkipped(false);
     setRefreshing(false);
   };
 
@@ -149,11 +155,12 @@ export default function HomeScreen() {
       </View>
 
       <LeagueGate
-        visible={!joined && (demo === 'join' || !!league.data?.askDivision)}
+        visible={!asked && focused && (demo === 'join' || !!league.data?.askDivision)}
         onJoined={() => {
-          setJoined(true);
+          setAsked(true);
           reloadLeague();
         }}
+        onLater={() => setAsked(true)}
       />
 
       {deciding ? (
@@ -171,9 +178,11 @@ export default function HomeScreen() {
               setSolvingDay(day);
               quiz.setData({ day, quiz: { ...todayQuiz, answers: [...todayQuiz.answers, answer] } });
             }}
-            onFailed={async () => {
-              await Promise.all([refresh(), quiz.refresh()]);
+            onFailed={() => {
+              reload();
+              reloadQuiz();
             }}
+            onSkip={() => setSkipped(true)}
             onClose={() => {
               setSolvingDay(undefined);
               // 방금 받은 점수를 홈의 순위에 반영한다

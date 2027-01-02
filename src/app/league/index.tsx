@@ -11,7 +11,7 @@ import { ScreenHeader } from '@/components/ui';
 import { Waiting } from '@/components/Waiting';
 import { useQuery } from '@/data/DataProvider';
 import type { League, LeagueRow } from '@/data/types';
-import { today } from '@/lib/date';
+import { todayInKorea } from '@/lib/date';
 import { DIVISION_LABEL, downLine, pointsToUp, standingLine, upLine } from '@/lib/league';
 import { colors, text } from '@/theme/tokens';
 
@@ -19,7 +19,7 @@ import { colors, text } from '@/theme/tokens';
 export default function LeagueScreen() {
   const { data, error, reload, refresh } = useQuery(async (r) => {
     // 일기를 함께 읽으면 아직 못 올린 글도 이때 올라간다
-    const [state, couple, entries] = await Promise.all([r.league.getLeague(), r.couple.getCouple(), r.diary.listEntriesByDate(today())]);
+    const [state, couple, entries] = await Promise.all([r.league.getLeague(), r.couple.getCouple(), r.diary.listEntriesByDate(todayInKorea())]);
     return { state, unsent: entries.some((e) => e.authorId === couple.meId && e.syncState === 'pending') };
   });
   useFocusEffect(useCallback(() => reload(), [reload]));

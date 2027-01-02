@@ -10,9 +10,9 @@ import { DivisionPicker } from './DivisionPicker';
 
 /**
  * 리그는 모두 참가한다. 온보딩에서 고르는 단계가 생기기 전에 가입한 사람에게 홈에서 한 번 묻는다.
- * 건너뛸 수 없으므로 탭 바까지 덮고, 뒤로 가기로도 닫히지 않는다.
+ * 건너뛸 수 없으므로 탭 바까지 덮고, 뒤로 가기로도 닫히지 않는다. 저장하지 못했을 때만 다음으로 미룰 수 있다.
  */
-export function LeagueGate({ visible, onJoined }: { visible: boolean; onJoined: () => void }) {
+export function LeagueGate({ visible, onJoined, onLater }: { visible: boolean; onJoined: () => void; onLater: () => void }) {
   const repos = useRepositories();
   const [division, setDivision] = useState<LeagueDivision>();
   const [busy, setBusy] = useState(false);
@@ -48,6 +48,7 @@ export function LeagueGate({ visible, onJoined }: { visible: boolean; onJoined: 
             </Text>
           ) : null}
           <Button label="시작하기" disabled={!division} busy={busy} onPress={join} />
+          {failed ? <Button label="나중에 고르기" tone="plain" onPress={onLater} /> : null}
         </View>
       </Screen>
     </Modal>
