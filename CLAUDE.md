@@ -111,6 +111,7 @@ npx expo install <패키지>       # 패키지 추가는 항상 이것으로 (SD
 - `src/data/DataProvider.tsx` → `useRepositories()`, `useQuery(load, deps)`. 로그인돼 있으면 Supabase 구현을, 아니면 목업 구현을 넣어 준다.
 - `src/data/changes.ts` → 동기화가 끝나면 `useQuery`가 다시 불러오게 알린다.
 - `src/auth/AuthProvider.tsx` → 로그인 상태(`mock`, `loading`, `signedOut`, `signedIn`).
+  - 이메일이 같은 카카오·네이버·구글 로그인은 Supabase가 한 계정으로 묶는다. 이메일이 다르면 설정의 "로그인 계정"에서 연결한다(대시보드의 Allow manual linking 필요).
 - `src/lib/date.ts` → 날짜 계산과 표기.
   - `today()`는 Supabase가 설정돼 있으면 기기의 오늘, 목업 모드면 2026-12-03을 돌려준다.
   - 시각 표기는 KST(UTC+9) 기준이다.

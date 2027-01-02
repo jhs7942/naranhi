@@ -10,6 +10,7 @@ import { ConfirmPanel } from '@/components/ConfirmPanel';
 import type { IconName } from '@/components/icons';
 import { MonthCalendar } from '@/components/MonthCalendar';
 import { Screen } from '@/components/paper';
+import { LOGIN_NAMES, LoginAccounts } from '@/components/settings/LoginAccounts';
 import { NOT_READY, useToast } from '@/components/Toast';
 import { Icon, ScreenHeader } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
@@ -21,7 +22,7 @@ import { colors, text } from '@/theme/tokens';
 export default function SettingsScreen() {
   const repos = useRepositories();
   const toast = useToast();
-  const { signOut, isGuest, status } = useAuth();
+  const { signOut, isGuest, status, logins } = useAuth();
   const { data, error, reload, refresh } = useQuery(async (r) => {
     const [couple, notify, photoAccess] = await Promise.all([r.couple.getCouple(), r.settings.getNotify(), ImagePicker.getMediaLibraryPermissionsAsync().catch(() => undefined)]);
     return { couple, notify, photoAllowed: photoAccess?.granted ?? false };
@@ -30,6 +31,7 @@ export default function SettingsScreen() {
   /** 고르는 중인 연애 시작일. undefined면 창이 닫혀 있다 */
   const [startDate, setStartDate] = useState<DateKey | undefined>(undefined);
   const [leaving, setLeaving] = useState(false);
+  const [showLogins, setShowLogins] = useState(false);
   const [busy, setBusy] = useState(false);
 
   if (!data) return <Screen>{error ? <><ScreenHeader title="설정" /><Waiting failed="설정을 불러오지 못했어요" onRetry={refresh} /></> : null}</Screen>;
@@ -98,6 +100,7 @@ export default function SettingsScreen() {
         </View>
         <View style={styles.group}>
           <Row icon="download" label="내 기록 내보내기" onPress={() => router.push('/settings/export')} />
+          <Row icon="linkInput" label="로그인 계정" value={logins.map((service) => LOGIN_NAMES[service]).join(', ') || '연결하기'} onPress={() => setShowLogins(true)} />
           <Row icon="logout" label="로그아웃" onPress={() => setLeaving(true)} />
         </View>
         <View style={styles.group}>
@@ -122,6 +125,7 @@ export default function SettingsScreen() {
           <PanelButton label="이 날짜로 할게요" busy={busy} onPress={saveStart} />
         </View>
       </BottomPanel>
+      <LoginAccounts visible={showLogins} onClose={() => setShowLogins(false)} />
       <ConfirmPanel
         visible={leaving}
         title="로그아웃할까요?"
