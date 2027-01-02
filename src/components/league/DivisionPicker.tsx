@@ -10,7 +10,7 @@ const DIVISIONS: LeagueDivision[] = ['girlfriend', 'boyfriend'];
 export function DivisionPicker({ value, onChange }: { value?: LeagueDivision; onChange: (division: LeagueDivision) => void }) {
   return (
     <>
-      <View accessibilityRole="radiogroup" accessibilityLabel="나는 어느 쪽인가요?" style={styles.row}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="여자친구인가요, 남자친구인가요?" style={styles.row}>
         {DIVISIONS.map((d) => (
           <Pressable key={d} accessibilityRole="radio" accessibilityState={{ checked: d === value }} onPress={() => onChange(d)} style={[styles.choice, d === value && styles.chosen]}>
             <Text style={text('bold', 15, 22)}>{DIVISION_LABEL[d]}</Text>
@@ -18,7 +18,7 @@ export function DivisionPicker({ value, onChange }: { value?: LeagueDivision; on
           </Pressable>
         ))}
       </View>
-      <Text style={text('regular', 13, 20, colors.gray, { paddingTop: 10 })}>{'주간 리그에서 같은 쪽끼리 겨뤄요.\n남에게는 이름 대신 별명이 보여요.'}</Text>
+      <Text style={text('regular', 13, 20, colors.gray, { paddingTop: 10 })}>{'같은 쪽끼리 일주일 동안 점수를 겨뤄요.\n남에게는 이름 대신 별명이 보여요.'}</Text>
     </>
   );
 }

@@ -36,7 +36,7 @@ export function LeagueGate({ visible, onJoined, onLater }: { visible: boolean; o
     <Modal visible={visible} statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => undefined}>
       <Screen>
         <ScrollView contentContainerStyle={styles.body}>
-          <Text style={text('bold', 28, 39, colors.text, { letterSpacing: -0.8 })}>나는 어느 쪽인가요?</Text>
+          <Text style={text('bold', 28, 39, colors.text, { letterSpacing: -0.8 })}>{'여자친구인가요,\n남자친구인가요?'}</Text>
           <Text style={text('regular', 14, 22, colors.text2, { paddingTop: 12, paddingBottom: 34 })}>{'이제 모두 주간 리그에 참가해요.\n일기를 쓰고 퀴즈를 맞히면 점수를 받아요.'}</Text>
           <DivisionPicker value={division} onChange={setDivision} />
         </ScrollView>

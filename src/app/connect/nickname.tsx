@@ -74,7 +74,7 @@ export default function NicknameScreen() {
         accessibilityLabel="닉네임"
         cardStyle={{ marginTop: 38, paddingBottom: 30 }}
       />
-      <Text style={text('medium', 14, 20, colors.text, { paddingTop: 34, paddingBottom: 10 })}>나는 어느 쪽인가요?</Text>
+      <Text style={text('medium', 14, 20, colors.text, { paddingTop: 34, paddingBottom: 10 })}>여자친구인가요, 남자친구인가요?</Text>
       <DivisionPicker value={division} onChange={setDivision} />
       {trimmed ? (
         <View style={{ paddingTop: 28, gap: 8 }}>
