@@ -1,15 +1,16 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BottomPanel, PanelRow } from '@/components/BottomPanel';
+import { PaperCard, Screen, useTabBarSpace } from '@/components/paper';
+import { DayPaper, PaperDate } from '@/components/DayPaper';
 import { DayRow } from '@/components/EntryRow';
-import { Fab, HeaderBar, Icon, IconButton, TitleTabs } from '@/components/ui';
+import { HeaderBar, Icon, IconButton, TitleTabs } from '@/components/ui';
 import { Wishlist, type WishTab } from '@/components/Wishlist';
+import { Waiting } from '@/components/Waiting';
 import { useQuery } from '@/data/DataProvider';
 import type { DiaryEntry, Photo } from '@/data/types';
-import { fmt, monthKey } from '@/lib/date';
+import { fmt, monthKey, today } from '@/lib/date';
 import { colors, text } from '@/theme/tokens';
 
 type Tab = 'diary' | 'wish';
@@ -18,7 +19,7 @@ const TABS = [
   { key: 'wish', label: '위시리스트' },
 ] as const;
 
-/** 기록 1 · 목록 */
+/** 기록 · 일기(피그마 B1)와 위시리스트(E1). 가장 최근 날의 종이 아래로 지난 기록이 이어진다. 날짜를 고르지 않고 내려서만 본다 */
 export default function RecordsScreen() {
   // '이룬 것 보러 가기'로 오면 위시리스트의 이룬 것 탭을 연다. at은 누를 때마다 달라서 다시 와도 알아챈다
   const { at } = useLocalSearchParams<{ at?: string }>();
@@ -32,14 +33,10 @@ export default function RecordsScreen() {
   }
   /** 찾는 말. undefined면 검색 중이 아니다 */
   const [query, setQuery] = useState<string | undefined>(undefined);
-  const [monthOpen, setMonthOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const list = useRef<SectionList<DayItem, MonthSection>>(null);
-  /** 아직 그리지 않은 먼 달로 갈 때 다시 시도한 횟수 */
-  const retries = useRef(0);
-  const target = useRef(0);
+  const bottomSpace = useTabBarSpace();
 
-  const { data, reload, refresh } = useQuery(async (r) => {
+  const { data, error, reload, refresh } = useQuery(async (r) => {
     const [couple, entries, photos, wishes, events] = await Promise.all([
       r.couple.getCouple(),
       r.diary.listEntries(),
@@ -53,32 +50,35 @@ export default function RecordsScreen() {
   useFocusEffect(useCallback(() => reload(), [reload]));
 
   const word = query?.trim().toLowerCase() ?? '';
+  /** 맨 위 종이에 보여 줄, 가장 최근에 기록한 날 */
+  const day = data?.entries[0]?.date;
+  const searching = query !== undefined;
   const sections = useMemo(() => {
     if (!data) return [];
-    // 검색하면 그 말이 들어간 글만 보여 준다
-    return groupByMonth(word ? data.entries.filter((e) => e.body.toLowerCase().includes(word)) : data.entries, data.photos);
-  }, [data, word]);
+    // 검색하면 그 말이 들어간 글만, 아니면 맨 위 종이에 나온 날을 뺀 나머지를 보여 준다
+    return groupByMonth(searching ? data.entries.filter((e) => e.body.toLowerCase().includes(word)) : data.entries.filter((e) => e.date !== day), data.photos);
+  }, [data, word, searching, day]);
+  const dayEntries = data?.entries.filter((e) => e.date === day) ?? [];
 
   const pull = async () => {
     setRefreshing(true);
     await refresh();
     setRefreshing(false);
   };
-  // itemIndex 0은 달 제목, 1은 그달의 첫 날. 웹에서는 위에 붙는 제목의 위치를 잴 수 없어 첫 날을 기준으로 간다 (제목 높이는 목록이 빼 준다)
-  const scrollToMonth = (sectionIndex: number) => list.current?.scrollToLocation({ sectionIndex, itemIndex: 1, animated: false });
-  const pickMonth = (sectionIndex: number) => {
-    setMonthOpen(false);
-    retries.current = 0;
-    target.current = sectionIndex;
-    scrollToMonth(sectionIndex);
-  };
 
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
-      {query === undefined ? (
+    <Screen ground={tab === 'diary' ? 'violet' : 'brown'} edges={['top']}>
+      {!searching ? (
         <HeaderBar>
           <TitleTabs tabs={TABS} value={tab} onChange={setTab} />
-          <IconButton icon="search" label="검색" onPress={() => setQuery('')} />
+          <View style={styles.actions}>
+            <IconButton icon="search" label="검색" onPress={() => setQuery('')} />
+            {tab === 'diary' ? (
+              <IconButton icon="book" label="일기장으로 보기" onPress={() => router.push({ pathname: '/diary-book', params: day ? { date: day } : {} })} />
+            ) : (
+              <IconButton icon="plus" label="위시 추가" onPress={() => router.push('/wish-goal')} />
+            )}
+          </View>
         </HeaderBar>
       ) : (
         <View style={styles.search}>
@@ -101,9 +101,9 @@ export default function RecordsScreen() {
         </View>
       )}
 
+      {!data && error ? <Waiting failed="기록을 불러오지 못했어요" onRetry={refresh} /> : null}
       {data && tab === 'diary' ? (
         <SectionList
-          ref={list}
           sections={sections}
           keyExtractor={(item) => item.date}
           stickySectionHeadersEnabled
@@ -111,25 +111,35 @@ export default function RecordsScreen() {
           keyboardDismissMode="on-drag"
           refreshing={refreshing}
           onRefresh={pull}
-          contentContainerStyle={{ paddingBottom: 88 }}
+          contentContainerStyle={{ paddingBottom: bottomSpace }}
+          ListHeaderComponent={
+            searching ? undefined : day ? (
+              <DayPaper
+                key={day}
+                date={day}
+                entries={dayEntries}
+                photos={dayEntries.flatMap((e) => e.photoIds.flatMap((id) => data.photos.find((p) => p.id === id) ?? []))}
+                couple={data.couple}
+                onPress={() => router.push({ pathname: '/record/[date]', params: { date: day } })}
+              />
+            ) : (
+              <EmptyToday />
+            )
+          }
           ItemSeparatorComponent={Separator}
           ListEmptyComponent={
-            <Text style={text('regular', 14, 23, colors.gray, { textAlign: 'center', paddingTop: 120 })}>
-              {word ? '찾는 기록이 없어요' : '아직 남긴 기록이 없어요\n오늘 이야기부터 남겨볼까요?'}
-            </Text>
+            searching || !day ? (
+              <Text style={text('regular', 14, 23, colors.gray, { textAlign: 'center', paddingTop: searching ? 120 : 24 })}>
+                {word ? '찾는 기록이 없어요' : '남긴 기록이 여기에 차곡차곡 쌓여요'}
+              </Text>
+            ) : undefined
           }
-          onScrollToIndexFailed={(info) => {
-            // 멀리 있는 달은 높이를 아직 몰라 바로 갈 수 없다. 짐작한 곳까지 간 뒤 다시 찾는다
-            if (retries.current >= 10) return;
-            retries.current += 1;
-            list.current?.getScrollResponder()?.scrollTo({ y: info.averageItemLength * info.index, animated: false });
-            setTimeout(() => scrollToMonth(target.current), 80);
-          }}
           renderSectionHeader={({ section }) => (
-            <Pressable accessibilityRole="button" accessibilityLabel={`${section.title} · 다른 달로 이동`} onPress={() => setMonthOpen(true)} style={styles.monthHeader}>
-              <Text style={text('bold', 13, 18.2, colors.gray)}>{section.title}</Text>
-              <Icon name="chevronDownSm" size={13} />
-            </Pressable>
+            <View style={styles.monthHeader}>
+              <Text accessibilityRole="header" style={text('bold', 13, 18.2, colors.gray)}>
+                {section.title}
+              </Text>
+            </View>
           )}
           renderItem={({ item }) => (
             <DayRow
@@ -144,15 +154,22 @@ export default function RecordsScreen() {
       ) : null}
 
       {data && tab === 'wish' ? <Wishlist wishes={data.wishes} events={data.events} photos={data.photos} query={word} tab={wishTab} onChangeTab={setWishTab} onChanged={reload} /> : null}
+    </Screen>
+  );
+}
 
-      {tab === 'diary' && query === undefined ? <Fab icon="penWhite" label="기록 쓰기" onPress={() => router.push('/compose')} /> : null}
-
-      <BottomPanel visible={monthOpen} title="어느 달을 볼까요?" onClose={() => setMonthOpen(false)}>
-        {sections.map((s, i) => (
-          <PanelRow key={s.key} label={s.title} note={`${s.data.length}일`} onPress={() => pickMonth(i)} />
-        ))}
-      </BottomPanel>
-    </SafeAreaView>
+/** 아직 아무 기록도 없을 때 */
+function EmptyToday() {
+  return (
+    <View style={styles.emptyWrap}>
+      <PaperCard tilt={0.8} style={styles.empty}>
+        <PaperDate date={today()} />
+        <Text style={text('batang', 15, 27, colors.inkSoft, { paddingVertical: 14 })}>오늘은 아직 비어 있어요.</Text>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/compose')} hitSlop={10} style={{ alignSelf: 'flex-start' }}>
+          <Text style={text('bold', 15, 22, colors.pen)}>이야기 적기</Text>
+        </Pressable>
+      </PaperCard>
+    </View>
   );
 }
 
@@ -192,8 +209,10 @@ function groupByMonth(entries: DiaryEntry[], photos: Photo[]): MonthSection[] {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
-  monthHeader: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 20, backgroundColor: colors.white },
+  monthHeader: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 20, backgroundColor: colors.groundViolet },
+  actions: { flexDirection: 'row' },
+  emptyWrap: { paddingTop: 12, paddingHorizontal: 14, paddingBottom: 30 },
+  empty: { padding: 20, paddingBottom: 26 },
   separator: { height: 1, backgroundColor: colors.border },
   search: { minHeight: 58, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8 },
   searchBox: { flex: 1, height: 42, borderRadius: 12, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },

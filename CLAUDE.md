@@ -19,20 +19,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - 알림: 일정·기념일은 기기 로컬 알림이다. 상대가 남긴 소식은 서버 푸시(`send-push` 함수)로 보낸다. 실제 폰 수신은 앱 1.0.3 빌드 뒤에 확인한다.
 
 **구현된 화면과 피그마 노드**
-- 홈: 129:939, 129:1085 (파일 `OScDc7G0ghXQG6l9xsBlFI`. 크림색 노트 홈. 이전 홈 36:2, 58:2, 42:2와 D-2 이스터에그는 쓰지 않는다)
-- 작성기: 2:2
-- 기록
-  - 일기·위시리스트 탭: 4:2
-  - 상세: 70:2
-  - 일기장 넘김: 26:2
-- 사진첩
-  - 기본: 5:2
-  - 폴라로이드: 74:2
-  - 필름: 28:2
-  - 네컷 masonry: 77:2
-  - 78:2는 참고 보드라 구현 대상이 아니다
-- 일정: 8:2, 38:2, 84:2
-- 그 밖에 구현된 화면: 로그인(온보딩 포함), 커플 연결(`connect/`), 설정(`settings/`), 소식, 사진·이야기·일정·위시 상세, 계정 복구, 약관·개인정보 처리방침
+- 파일 `OScDc7G0ghXQG6l9xsBlFI`의 `0:1` 페이지 '기억의 서랍 · UI 시안'이 기준이다. 같은 파일의 GPT 리디자인 페이지(`132:578`)는 구현하지 않는다.
+- 홈: 129:939, 129:1085(크림색 노트), 필름 4:3261. 옛 홈 A1·A3은 쓰지 않는다
+- 기록: B1 4:3923, 작성기 4:4073, 위시리스트 4:4931 / 사진첩: C1 4:4141, 사진 상세 4:4558, 네컷 6:2
+- 일정: D1 4:4682, 약속 넣기 4:5172 / 로그인 F1 4:7883 / 커플 연결 G1 4:1305 ~ G9 4:1838
+- 설정: H1 4:1913 ~ H12 4:239 / 소식 I1 4:324 / 퀴즈는 시안 K1 86:188 ~ K6 86:939에서 혼자 푸는 방식으로 바뀌어 시안과 다르다 / 리그 L1 105:498 ~ L9
+- 공용 상태 부품: 25:194, 재료와 규칙: 4:3591
+- 시안이 없어 색과 재료만 맞춘 화면: 일기장 넘김, 이야기 상세, 위시 상세, 위시 추가, 약속 상세, 계정 복구, 약관
 
 **아직 없는 것**: 홈 화면 위젯(메뉴만 있고 "준비 중" 안내가 뜬다).
 
@@ -94,14 +87,15 @@ npx expo install <패키지>       # 패키지 추가는 항상 이것으로 (SD
   - 바텀시트(`wish-goal`, `schedule-add`, `photo-caption`)는 투명 모달로 띄운다.
   - 로그인 여부에 따른 화면 분기는 `_layout.tsx`의 `Stack.Protected`가 맡는다.
   - 검증용 쿼리
-    - 홈 `?demo=empty|portrait|landscape`
+    - 홈 `?demo=empty|portrait|landscape|join` (앞의 셋은 퀴즈를 건너뛰고 추억을 본다. join은 리그 쪽 고르기)
     - 일정 `?date=YYYY-MM-DD`
     - 일기장 `?date=`
 - `src/data/types.ts` → 도메인 타입.
   - 사진은 `width`/`height`를 저장한다. 홈 추억 카드가 이 값으로 원본 비율을 맞춘다.
   - 일기는 `syncState: 'synced' | 'pending'`을 가진다.
 - `src/data/repositories.ts` → Repository 인터페이스
-  - Couple, Diary, Photo, Schedule, Notice, Wishlist, SettingsStore
+  - Couple, Diary, Photo, Schedule, Notice, Wishlist, League, Quiz, SettingsStore
+- `src/lib/quiz.ts` → 오늘의 퀴즈. 홈에서 먼저 풀고, 다 풀면 추억(노트, 필름)이 나온다. 둘의 기록에서 하루 다섯 문제를 만들고 각자 혼자 푼다. 채점과 리그 점수(문제마다 1점)는 서버 함수(`docs/sql/2027-01-02-solo-quiz.sql`, 적용함)가 한다.
 - `src/data/supabase/` → 실제 구현.
   - `supabaseRepositories.ts`: 커플·일기·사진. 일기, 하트, 사진 추가는 outbox로 올리고, 글귀·별표·사진 삭제는 서버에 바로 쓴다.
   - `supabaseShared.ts`: 일정·위시리스트·알림. 서버를 못 읽으면 기기에 저장한 목록을 보여 주고, 쓰기는 인터넷이 필요하다.
@@ -126,6 +120,8 @@ npx expo install <패키지>       # 패키지 추가는 항상 이것으로 (SD
   - 글자 스타일은 `text()` 헬퍼, 그림자는 `shadows`(boxShadow)를 쓴다.
 - `src/components/` → 공용 UI
   - `ui.tsx`: Icon, Avatar, Fab, TitleTabs, HeaderBar, IconButton
+  - `paper.tsx`: Screen(모든 화면의 바탕), PaperCard(모든 종이는 홈 노트와 같은 질감), Tape, DayTicket, NameCard. 화면은 이 재료로 만든다
+  - `Button`, `PaperField`(종이 입력칸), `LoadFailed`(못 불러옴 안내), `Toast`(위쪽 알림 띠)
   - `EntryRow`, `ScheduleRow`, `FourCut`, `TabBar`
   - 아이콘은 `icons.ts` 레지스트리에 등록해 쓴다.
 - `assets/`

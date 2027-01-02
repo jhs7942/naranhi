@@ -1,53 +1,65 @@
 import { Platform, type TextStyle, type ViewStyle } from 'react-native';
 
-/** 피그마 '나란히 커플 다이어리' 기준 색상. docs/figma-notes.md 참고. */
+/**
+ * 피그마 '기억의 서랍' 기준 색상. 바탕은 어두운 종이(ground)이고 그 위에 밝은 종이(sheet, card)를 얹는다.
+ * 어두운 바탕 위의 글자는 text·text2·gray, 밝은 종이 위의 글자는 ink·inkSoft를 쓴다.
+ */
 export const colors = {
-  ink: '#191a18',
-  text2: '#5a5c57',
-  gray: '#7b7d77',
-  muted: '#999991',
-  handInk: '#3a3834',
+  ground: '#2b2321',
+  groundViolet: '#302f38',
+  groundFilm: '#0c0b0a',
+  /** 어두운 바탕 위의 글자 */
+  text: '#fbf8f3',
+  text2: 'rgba(255,255,255,0.76)',
+  gray: 'rgba(255,255,255,0.62)',
+  muted: 'rgba(255,255,255,0.5)',
+  hint: 'rgba(255,255,255,0.42)',
+  /** 밝은 종이 위의 글자 */
+  ink: '#1d1c22',
+  inkSoft: '#5d584f',
+  inkLine: 'rgba(29,28,34,0.14)',
+  /** 펜으로 쓴 글씨 */
+  pen: '#2452c8',
   white: '#ffffff',
-  surface: '#f4f4f1',
-  surfaceAlt: '#e9e9e5',
-  albumBg: '#f3f2ee',
-  photoBg: '#dcdad4',
-  border: '#e7e7e2',
-  dashed: '#d6d4cc',
-  paper: '#f7f6f2',
-  /** 위시리스트 · 바텀시트 */
-  track: '#e2e1dc',
-  checkbox: '#b9bab4',
-  sheetCard: '#faf9f6',
-  hint: '#a3a49e',
-  disabled: '#c9c9c3',
-  grabber: '#d9d8d3',
-  doneText: '#9a9b95',
-  doneLink: '#8fa3d0',
-  red: '#e5484d',
-  green: '#2fa45f',
-  danger: '#cf3a2e',
-  /** 커플 연결의 차분한 경고색 (글자 / 테두리) */
-  warn: '#b56d65',
-  warnBorder: '#cc7f77',
-  redSoft: '#fdeded',
-  seo: { bg: '#faeedd', fg: '#c9741f' },
-  do: { bg: '#e6ecf8', fg: '#3e63b8' },
-  notebook: {
-    page: '#fbf8f1',
-    pageBack: '#f1ece0',
-    pageBack2: '#e8e2d4',
-    rule: '#e6dfcf',
-    divider: '#d9d1bf',
-    track: '#d9d6ce',
-    buttonBorder: '#dad7cf',
-  },
+  /** 모든 종이의 바탕색. 위에 홈 노트와 같은 종이 질감을 깐다 */
+  paper: '#f5e9c9',
+  /** 버튼: 크림색(주), 갈색(보조) */
+  button: '#f6f4ef',
+  buttonInk: '#1d1c22',
+  buttonPlain: '#403633',
+  buttonPlainBorder: 'rgba(255,255,255,0.24)',
+  surface: '#382f2c',
+  surfaceAlt: '#463b37',
+  photoBg: 'rgba(255,255,255,0.2)',
+  border: 'rgba(255,255,255,0.1)',
+  panel: '#302826',
+  panelBorder: 'rgba(255,255,255,0.15)',
+  dim: 'rgba(8,6,5,0.56)',
+  track: 'rgba(255,255,255,0.18)',
+  checkbox: 'rgba(255,255,255,0.4)',
+  disabled: 'rgba(255,255,255,0.3)',
+  grabber: 'rgba(255,255,255,0.3)',
+  doneText: 'rgba(255,255,255,0.5)',
+  doneLink: 'rgba(143,176,255,0.6)',
+  orange: '#ff8a1e',
+  sky: '#a8d2ea',
+  skyInk: '#1b2a33',
+  skyLine: 'rgba(20,40,55,0.5)',
+  red: '#ff8d7d',
+  green: '#6cc48d',
+  /** 되돌릴 수 없는 일: 버튼 바탕 / 글자 */
+  danger: '#e2553f',
+  dangerText: '#ff9a8a',
+  warn: '#ffb09f',
+  redSoft: 'rgba(226,85,63,0.22)',
+  /** 글쓴이 색. fg는 어두운 바탕, ink는 종이 위 */
+  seo: { bg: 'rgba(255,157,85,0.2)', fg: '#ff9d55', ink: '#e0711a' },
+  do: { bg: 'rgba(126,162,255,0.2)', fg: '#8fb0ff', ink: '#2452c8' },
   /** 홈: 어두운 종이 바탕 위의 크림색 노트 */
   note: {
     ground: '#1d1817',
     cream: '#fff9ef',
     creamDim: '#c7bfb6',
-    page: '#f5e9c9',
     leaf: '#eae1d5',
     leafBack: '#d7c9b9',
     print: '#fffdf8',
@@ -62,13 +74,10 @@ export const colors = {
     button: '#fbf3e4',
     buttonInk: '#302522',
   },
+  /** 사진을 못 불러온 자리 */
+  photoEmpty: '#e3dfd3',
   film: {
     strip: '#161614',
-    frame: '#2a2a27',
-    frameEmpty: '#22221f',
-    sprocket: '#ecebe6',
-    label: '#d9a441',
-    stamp: '#ff8a2b',
   },
 } as const;
 
@@ -79,10 +88,11 @@ export const fonts = {
   bold: 'NotoSansKR_700Bold',
   batang: 'GowunBatang_400Regular',
   batangBold: 'GowunBatang_700Bold',
+  /** 날짜처럼 크게 쓰는 숫자. 글씨체를 바꾸려면 여기만 고친다 */
+  numeral: 'GowunBatang_400Regular',
   /** 피그마 'Nanum Pen' = Google Fonts 'Nanum Pen Script' */
   pen: 'NanumPenScript_400Regular',
   mono: 'IBMPlexMono_400Regular',
-  monoMedium: 'IBMPlexMono_500Medium',
   monoSemiBold: 'IBMPlexMono_600SemiBold',
   /** 초대 코드 (피그마 'Cousine Bold') */
   code: 'Cousine_700Bold',
@@ -92,7 +102,7 @@ export function text(
   family: keyof typeof fonts,
   size: number,
   lineHeight?: number,
-  color: string = colors.ink,
+  color: string = colors.text,
   extra?: TextStyle,
 ): TextStyle {
   return {
@@ -106,27 +116,27 @@ export function text(
   };
 }
 
-/** 그림자: iOS/Web은 boxShadow, Android는 elevation 보조 */
+/** boxShadow를 못 그리는 안드로이드 8 이하에서만 elevation을 쓴다. elevation이 있으면 겹쳐 놓은 종이의 앞뒤가 바뀐다 */
+const OLD_ANDROID = Platform.OS === 'android' && Number(Platform.Version) < 28;
 export function shadow(css: string, elevation = 4): ViewStyle {
-  return { boxShadow: css, ...(Platform.OS === 'android' ? { elevation } : null) };
+  return OLD_ANDROID ? { elevation } : { boxShadow: css };
 }
 
 export const shadows = {
   card: shadow('0px 8px 10px rgba(41,36,31,0.16), 0px 1px 1px rgba(41,36,31,0.06)', 6),
-  fab: shadow('0px 6px 18px rgba(0,0,0,0.22)', 8),
   polaroid: shadow('0px 4px 10px rgba(40,36,30,0.10)', 3),
-  fourCut: shadow('0px 4px 10px rgba(40,36,30,0.12)', 3),
   popover: shadow('0px 6px 18px rgba(0,0,0,0.22)', 8),
   film: shadow('0px 2px 6px rgba(0,0,0,0.12)', 2),
-  paper: shadow('0px 2px 6px rgba(40,36,30,0.10)', 2),
+  /** 바탕에 놓인 종이 */
+  paper: shadow('7px 14px 33px rgba(0,0,0,0.3), 3px 4px 9px rgba(0,0,0,0.22), 1px 1px 1px rgba(0,0,0,0.3)', 6),
+  button: shadow('0px 10px 22px rgba(0,0,0,0.4)', 6),
 } as const;
 
 export const layout = {
   /** 피그마 화면 폭 */
   designWidth: 390,
   screenPadding: 20,
-  tabBarHeight: 58,
-  /** 홈의 떠 있는 탭 바 높이와, 화면 아래에서 띄우는 최소 간격 */
+  /** 떠 있는 탭 바 높이와, 화면 아래에서 띄우는 최소 간격 */
   noteBarHeight: 72,
   noteBarGap: 18,
 } as const;

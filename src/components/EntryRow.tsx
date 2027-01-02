@@ -64,7 +64,7 @@ export function DayRow({ date, entries, photos, couple, onPress }: { date: DateK
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface }]}>
       <View style={styles.dateCol}>
-        <Text style={text('bold', 22, 25.3, colors.ink, { textAlign: 'center' })}>{d.getDate()}</Text>
+        <Text style={text('numeral', 24, 27, colors.text, { textAlign: 'center' })}>{d.getDate()}</Text>
         <Text style={text('regular', 12, 16.8, colors.gray, { textAlign: 'center' })}>{weekday(date)}</Text>
       </View>
       <View style={styles.body}>
@@ -73,9 +73,12 @@ export function DayRow({ date, entries, photos, couple, onPress }: { date: DateK
           <View style={[styles.columns, single && { paddingTop: 0 }]}>
             {columns.map(({ member, body }) => (
               <View key={member.id} style={styles.column}>
-                <Text numberOfLines={1} style={text('medium', 12, 16, '#6b6b66')}>
-                  {member.name}
-                </Text>
+                <View style={styles.author}>
+                  <View style={[styles.dot, { backgroundColor: colors[member.id].fg }]} />
+                  <Text numberOfLines={1} style={text('medium', 12, 16, colors.gray, { flexShrink: 1 })}>
+                    {member.name}
+                  </Text>
+                </View>
                 {body ? (
                   <Text numberOfLines={single ? 2 : 4} style={[text('batang', 15.5, 24.8), single && { paddingRight: 26 }]}>
                     {body}
@@ -95,8 +98,10 @@ const styles = StyleSheet.create({
   dateCol: { width: DATE_WIDTH, alignItems: 'center', gap: 2 },
   body: { flex: 1, gap: 8 },
   thumbs: { flexDirection: 'row', gap: THUMB_GAP },
-  thumb: { borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  thumb: { borderRadius: 2, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   more: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.48)', alignItems: 'center', justifyContent: 'center' },
   columns: { flexDirection: 'row', gap: 14, paddingTop: 4 },
+  author: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dot: { width: 5, height: 5, borderRadius: 3 },
   column: { flex: 1, gap: 4 },
 });

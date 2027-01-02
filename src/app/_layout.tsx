@@ -1,6 +1,6 @@
 import { Cousine_700Bold } from '@expo-google-fonts/cousine';
 import { GowunBatang_400Regular, GowunBatang_700Bold } from '@expo-google-fonts/gowun-batang';
-import { IBMPlexMono_400Regular, IBMPlexMono_500Medium, IBMPlexMono_600SemiBold } from '@expo-google-fonts/ibm-plex-mono';
+import { IBMPlexMono_400Regular, IBMPlexMono_600SemiBold } from '@expo-google-fonts/ibm-plex-mono';
 import { NanumPenScript_400Regular } from '@expo-google-fonts/nanum-pen-script';
 import { NotoSansKR_400Regular, NotoSansKR_500Medium, NotoSansKR_700Bold } from '@expo-google-fonts/noto-sans-kr';
 import { useFonts } from 'expo-font';
@@ -23,7 +23,7 @@ SplashScreen.preventAutoHideAsync();
 
 const sheetOptions = {
   presentation: 'transparentModal',
-  // 어두운 배경은 페이드로만 나타난다. 흰 시트가 올라오는 움직임은 SheetScreen이 따로 준다
+  // 어두운 배경은 페이드로만 나타난다. 시트가 올라오는 움직임은 SheetScreen이 따로 준다
   animation: 'fade',
   contentStyle: { backgroundColor: 'transparent' },
 } as const;
@@ -37,7 +37,6 @@ export default function RootLayout() {
     GowunBatang_700Bold,
     NanumPenScript_400Regular,
     IBMPlexMono_400Regular,
-    IBMPlexMono_500Medium,
     IBMPlexMono_600SemiBold,
     Cousine_700Bold,
   });
@@ -52,7 +51,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AuthProvider>
         <DataProvider>
-          <StatusBar style="dark" />
+          <StatusBar style="light" />
           <ToastProvider>
             <RootStack />
           </ToastProvider>
@@ -88,7 +87,7 @@ function RootStack() {
 
   return (
     <>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.white } }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ground } }}>
         {/* 이용약관·개인정보 처리방침은 로그인 전에도 볼 수 있어야 한다 */}
         <Stack.Screen name="terms" />
         <Stack.Screen name="privacy" />

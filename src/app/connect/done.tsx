@@ -3,11 +3,12 @@ import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ConnectLayout, PrimaryButton } from '@/components/connect/ConnectLayout';
+import { NamePair } from '@/components/NamePair';
+import { DayTicket } from '@/components/paper';
 import { NOT_READY, useToast } from '@/components/Toast';
-import { Icon } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
 import { resetTo } from '@/lib/connectFlow';
-import { parse } from '@/lib/date';
+import { dayCount, parse, today } from '@/lib/date';
 import { requestNotifyPermission } from '@/lib/reminders';
 import { colors, text } from '@/theme/tokens';
 
@@ -38,37 +39,34 @@ export default function DoneScreen() {
       subtitle="오늘 뭐 했는지부터 들려주세요."
       footer={
         <>
-          {/* TODO(9단계): 위젯 추가 안내로 연결 */}
-          <Pressable accessibilityRole="button" hitSlop={10} onPress={() => toast(NOT_READY)} style={styles.widget}>
-            <Text style={text('regular', 11, 16, colors.gray)}>홈 화면에 위젯 꺼내기</Text>
-            <Icon name="chevronRight16" size={14} tint={colors.gray} />
-          </Pressable>
           <PrimaryButton label="첫 이야기 남기기" onPress={write} />
+          {/* TODO(9단계): 위젯 추가 안내로 연결 */}
+          <Pressable accessibilityRole="button" onPress={() => toast(NOT_READY)} style={styles.widget}>
+            <Text style={text('regular', 13, 19, colors.text2)}>홈 화면에 위젯 꺼내기</Text>
+          </Pressable>
         </>
       }>
-      <View style={styles.pair}>
-        {me && partner ? (
-          <View style={styles.names}>
-            <Text style={text('bold', 18, 27)}>{partner.name}</Text>
-            <Text style={{ fontSize: 12, lineHeight: 18 }}>❤️</Text>
-            <Text style={text('bold', 18, 27)}>{me.name}</Text>
-          </View>
-        ) : null}
-        {start ? (
-          <>
-            <Text style={text('regular', 11, 18, colors.gray, { paddingTop: 19 })}>우리의 첫날</Text>
-            <Text style={text('medium', 15, 23, colors.ink, { paddingTop: 6, letterSpacing: 0.5 })}>
+      {me && partner ? (
+        <View style={{ paddingTop: 68 }}>
+          <NamePair left={{ name: partner.name }} right={{ name: me.name }} />
+        </View>
+      ) : null}
+      {start && couple?.startDate ? (
+        <View style={styles.start}>
+          <DayTicket dayNo={dayCount(couple.startDate, today()) ?? 1} tilt={-3} />
+          <Text style={text('regular', 12, 18, colors.gray)}>
+            우리의 첫날{'  '}
+            <Text style={text('mono', 13, 18)}>
               {start.getFullYear()}. {start.getMonth() + 1}. {start.getDate()}
             </Text>
-          </>
-        ) : null}
-      </View>
+          </Text>
+        </View>
+      ) : null}
     </ConnectLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  pair: { marginTop: 18, paddingTop: 28, paddingBottom: 26, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.border },
-  names: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  widget: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  start: { alignItems: 'center', gap: 18, paddingTop: 34 },
+  widget: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

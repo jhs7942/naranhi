@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -7,15 +8,17 @@ import type { Photo, ScheduleEvent, WishItem, WishSubGoal } from '@/data/types';
 import { fmt, today } from '@/lib/date';
 import { completedWishDate } from '@/lib/wish';
 import { colors, text } from '@/theme/tokens';
+import { Button } from './Button';
+import { PaperCard, useTabBarSpace } from './paper';
 import { useToast } from './Toast';
-import { Fab, Icon } from './ui';
+import { Icon } from './ui';
 
 export type WishTab = 'todo' | 'done';
-/** 처음엔 3개만 보이고 'N개 더 보기'로 펼친다 (126:2) */
-const INITIAL_VISIBLE = 3;
+/** 처음엔 5개만 보이고 'N개 더 보기'로 펼친다 */
+const INITIAL_VISIBLE = 5;
 const subKey = (wishId: string, subGoalId: string) => `${wishId}/${subGoalId}`;
 
-/** 기록 · 위시리스트 (126:2 기본, 131:119 이룬 것, 144:2 편집 모드) */
+/** 기록 · 위시리스트 (피그마 E1, E2). 위시마다 종이 한 장 */
 export function Wishlist({
   wishes,
   events,
@@ -34,6 +37,7 @@ export function Wishlist({
   onChangeTab: (tab: WishTab) => void;
   onChanged: () => void;
 }) {
+  const bottomSpace = useTabBarSpace();
   const toast = useToast();
   const repos = useRepositories();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -77,7 +81,11 @@ export function Wishlist({
   const list = query ? wishes.filter(matches) : tab === 'todo' ? todo : done;
   const visible = showAll || query || tab === 'done' ? list : list.slice(0, INITIAL_VISIBLE);
   const hiddenCount = list.length - visible.length;
-  const percent = wishes.length === 0 ? 0 : Math.round((done.length / wishes.length) * 100);
+  const empty = wishes.length === 0;
+  const recent = useMemo(() => done.flatMap((wish) => {
+    const photo = photos.find((p) => p.wishId === wish.id);
+    return photo ? [{ wish, photo }] : [];
+  }).slice(0, 2), [done, photos]);
   const pickedCount = pickedWishes.size + pickedSubs.size;
 
   const toggleIn = (set: ReadonlySet<string>, key: string) => {
@@ -115,20 +123,13 @@ export function Wishlist({
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 88 }}>
-        <View style={styles.progressWrap}>
-          <View style={styles.progressCard}>
-            <View style={styles.progressHead}>
-              <Text style={text('bold', 15, 21)}>
-                {wishes.length}개 중에서 {done.length}개를 이뤘어요!
-              </Text>
-              <Text style={text('bold', 13, 18, colors.gray)}>{percent}%</Text>
-            </View>
-            <View style={styles.track}>
-              <View style={[styles.fill, { width: `${percent}%` }]} />
-            </View>
+      <ScrollView contentContainerStyle={{ paddingBottom: editing ? 24 : bottomSpace }}>
+        <View style={styles.summary}>
+          <Text style={text('regular', 12, 17, colors.gray)}>함께 이룬 것</Text>
+          <View style={styles.score} accessible accessibilityLabel={`${wishes.length}개 중 ${done.length}개를 이뤘어요`}>
+            <Text style={text('numeral', 60, 68, colors.text, { letterSpacing: -2 })}>{done.length}</Text>
+            <Text style={text('numeral', 24, 32, colors.text2, { paddingBottom: 8 })}> / {wishes.length}</Text>
           </View>
-          <Icon name="wand" size={32} style={styles.wand} />
         </View>
 
         <View style={styles.tabRow}>
@@ -136,19 +137,34 @@ export function Wishlist({
             <SubTab label="하고 싶은 것" count={todo.length} active={tab === 'todo'} onPress={() => setTab('todo')} />
             <SubTab label="이룬 것" count={done.length} active={tab === 'done'} onPress={() => setTab('done')} />
           </View>
-          {editing ? null : (
+          {editing || empty ? null : (
             <Pressable accessibilityRole="button" onPress={() => setEditing(true)} hitSlop={8} style={styles.editButton}>
-              <Text style={text('bold', 13, 18, colors.disabled)}>편집</Text>
+              <Text style={text('regular', 13, 18, colors.gray)}>편집</Text>
             </Pressable>
           )}
         </View>
 
-        {list.length === 0 ? <Text style={text('regular', 14, 23, colors.gray, { textAlign: 'center', paddingTop: 80 })}>{query ? '찾는 위시가 없어요' : tab === 'todo' ? '같이 하고 싶은 일을 적어볼까요?' : '아직 이룬 일이 없어요'}</Text> : null}
-        {visible.map((wish, i) => (
+        {empty ? (
+          <View>
+            <PaperCard style={styles.ticket}>
+              <View style={styles.stub}>
+                <View style={styles.circle} />
+                <Text style={text('mono', 9, 12, colors.skyInk)}>No.01</Text>
+              </View>
+              <View style={[styles.ticketBody, { flexDirection: 'row', alignItems: 'center' }]}>
+                <Text style={text('regular', 15, 22, colors.inkSoft, { flex: 1 })}>둘이 해 보고 싶은 것</Text>
+                <Pressable accessibilityRole="button" hitSlop={12} onPress={() => openGoal()} style={styles.write}>
+                  <Text style={text('bold', 14, 20, colors.white)}>적기</Text>
+                </Pressable>
+              </View>
+            </PaperCard>
+            <Text style={text('regular', 13, 21, colors.gray, { textAlign: 'center', paddingTop: 18, paddingHorizontal: 30 })}>{'이루면 번호표가 그날의 사진에 붙어\n사진첩에 남아요.'}</Text>
+          </View>
+        ) : list.length === 0 ? <Text style={text('regular', 14, 23, colors.gray, { textAlign: 'center', paddingTop: 80 })}>{query ? '찾는 위시가 없어요' : tab === 'todo' ? '같이 하고 싶은 일을 적어볼까요?' : '아직 이룬 일이 없어요'}</Text> : null}
+        {visible.map((wish) => (
           <WishGroup
             key={wish.id}
             wish={wish}
-            first={i === 0}
             event={eventByWish.get(wish.id)}
             completed={completed.get(wish.id)}
             expanded={expanded.has(wish.id)}
@@ -175,25 +191,32 @@ export function Wishlist({
             <Icon name="chevronMore" size={13} />
           </Pressable>
         ) : null}
+
+        {tab === 'todo' && !query && !editing && recent.length > 0 ? (
+          <View style={styles.recent}>
+            <Text style={text('regular', 12, 18, colors.gray)}>최근에 이룬 것 · 사진첩에도 함께 남아요</Text>
+            <View style={styles.recentRow}>
+              {recent.map(({ wish, photo }) => (
+                <Pressable key={wish.id} accessibilityRole="button" accessibilityLabel={`이룬 것, ${wish.title}`} onPress={() => openWish(wish.id)} style={styles.recentCard}>
+                  <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  <View style={styles.recentTitle}>
+                    <Text numberOfLines={1} style={text('medium', 12, 17, colors.white)}>{wish.title}</Text>
+                  </View>
+                  <View style={styles.dateTag}>
+                    <Text style={text('numeral', 14, 19, colors.skyInk)}>{fmt.dotMonthDay(completed.get(wish.id)?.date ?? photo.takenOn)}</Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
       </ScrollView>
 
       {editing ? (
-        <View style={styles.editBar}>
-          <Pressable accessibilityRole="button" onPress={leaveEdit} style={[styles.editBarButton, { backgroundColor: colors.albumBg }]}>
-            <Text style={text('bold', 15, 21)}>취소</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: pickedCount === 0 }}
-            disabled={pickedCount === 0}
-            onPress={removePicked}
-            style={[styles.editBarButton, { backgroundColor: colors.redSoft, gap: 6 }, pickedCount === 0 && { opacity: 0.5 }]}>
-            <Icon name="trashRed" size={16} />
-            <Text style={text('bold', 15, 21, colors.red)}>{pickedCount > 0 ? `삭제 ${pickedCount}` : '삭제'}</Text>
-          </Pressable>
+        <View style={[styles.editBar, { paddingBottom: bottomSpace }]}>
+          <Button label="취소" tone="plain" onPress={leaveEdit} style={{ flex: 1 }} />
+          <Button label={pickedCount > 0 ? `삭제 ${pickedCount}` : '삭제'} tone="danger" disabled={pickedCount === 0} onPress={removePicked} style={{ flex: 1 }} />
         </View>
-      ) : tab === 'todo' ? (
-        <Fab icon="plusFab" iconSize={26} label="위시 추가" onPress={() => openGoal()} />
       ) : null}
     </View>
   );
@@ -205,16 +228,15 @@ function SubTab({ label, count, active, onPress }: { label: string; count: numbe
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
       onPress={onPress}
-      style={[styles.tab, active && { borderBottomColor: colors.ink }]}>
-      <Text style={text('bold', 15, 21, active ? colors.ink : colors.gray)}>{label}</Text>
-      <Text style={text('bold', 15, 21, active ? colors.ink : colors.checkbox)}>{count}</Text>
+      style={[styles.tab, active && { borderBottomColor: colors.text }]}>
+      <Text style={text(active ? 'bold' : 'regular', 14, 20, active ? colors.text : colors.gray)}>{label}</Text>
+      <Text style={text('mono', 12, 20, active ? colors.text : colors.gray)}>{count}</Text>
     </Pressable>
   );
 }
 
 function WishGroup({
   wish,
-  first,
   event,
   completed,
   expanded,
@@ -230,7 +252,6 @@ function WishGroup({
   onEdit,
 }: {
   wish: WishItem;
-  first: boolean;
   event?: ScheduleEvent;
   completed?: { date?: string; count: number };
   expanded: boolean;
@@ -249,45 +270,61 @@ function WishGroup({
   const hasSubs = wish.subGoals.length > 0;
   // 편집 모드에서는 하위 목표도 고를 수 있게 늘 펼친다
   const open = hasSubs && (expanded || editing);
+  const doneSubs = wish.subGoals.filter((s) => s.done).length;
+  // 다음에 할 작은 목표 하나를 펜글씨로 보여 준다
+  const nextSub = wish.done ? undefined : wish.subGoals.find((s) => !s.done);
   return (
-    <View style={!first && styles.groupDivider}>
-      <View style={[styles.wishRow, editing && styles.wishRowEditing, picked && { backgroundColor: colors.redSoft }, open && !editing && { paddingBottom: 6 }]}>
-        <Checkbox size={22} checked={wish.done} dimmed={editing} label={`${wish.title} ${wish.done ? '이룸 취소' : '이룸'}`} onPress={editing ? onPick : onToggleDone} />
+    <View style={styles.group}>
+      <PaperCard style={[styles.ticket, picked && styles.ticketPicked]}>
         <Pressable
-          accessibilityRole="button"
-          accessibilityState={editing ? { selected: picked } : undefined}
-          onPress={editing ? onPick : onOpen}
-          style={styles.wishMain}>
-          <View style={styles.wishText}>
-            <Text style={text('batang', 15.5, 22, wish.done ? colors.doneText : colors.ink, wish.done ? styles.strike : undefined)}>{wish.title}</Text>
-            {completed?.date ? (
-              <Text style={text('regular', 12, 17, colors.gray)}>
-                {fmt.fullDay(completed.date)}{completed.count ? `  ·  사진 ${completed.count}장` : ''}
-              </Text>
-            ) : event ? (
-              <View style={styles.chip}>
-                <Text style={text('bold', 10.5, 15, colors.do.fg)}>{fmt.dotRange(event.date, event.endDate)}</Text>
-              </View>
-            ) : null}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: editing ? picked : wish.done }}
+          accessibilityLabel={editing ? `${wish.title} 고르기` : `${wish.title} ${wish.done ? '이룸 취소' : '이룸'}`}
+          onPress={editing ? onPick : onToggleDone}
+          style={styles.stub}>
+          <View style={[styles.circle, (editing ? picked : wish.done) && { backgroundColor: editing ? colors.danger : colors.skyInk, borderWidth: 0 }]}>{(editing ? picked : wish.done) ? <Icon name="checkWhite" size={12} tint={colors.white} /> : null}</View>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={editing ? { selected: picked } : undefined} onPress={editing ? onPick : onOpen} style={styles.ticketBody}>
+          <View style={styles.ticketTop}>
+            <Text numberOfLines={2} style={text('medium', 15.5, 22, colors.ink, { flex: 1 })}>{wish.title}</Text>
+            {event && !wish.done ? <Text style={text('mono', 10.5, 16, colors.pen)}>{fmt.dotRange(event.date, event.endDate)} 일정</Text> : null}
           </View>
+          {nextSub ? <Text numberOfLines={1} style={text('pen', 21.5, 26, colors.pen)}>{nextSub.title}</Text> : null}
+          {completed?.date ? (
+            <Text style={text('regular', 12, 17, colors.inkSoft)}>
+              {fmt.fullDay(completed.date)}{completed.count ? `  ·  사진 ${completed.count}장` : ''}
+            </Text>
+          ) : null}
+          {hasSubs && !wish.done ? (
+            <View style={styles.progress}>
+              <View style={styles.track}>
+                <View style={[styles.fill, { width: `${(doneSubs / wish.subGoals.length) * 100}%` }]} />
+              </View>
+              <Text style={text('mono', 10, 14, colors.inkSoft)}>{doneSubs}/{wish.subGoals.length}</Text>
+            </View>
+          ) : null}
         </Pressable>
         {!editing && hasSubs ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`${wish.title} 하위 목표`} accessibilityState={{ expanded: open }} hitSlop={12} onPress={onToggleExpand} style={styles.box24}>
-            <Icon name="chevronDown18" size={18} style={open ? { transform: [{ rotate: '180deg' }] } : undefined} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`${wish.title} 준비할 것`} accessibilityState={{ expanded: open }} onPress={onToggleExpand} style={styles.expand}>
+            <Icon name="chevronDown18" size={18} tint={colors.inkSoft} style={open ? { transform: [{ rotate: '180deg' }] } : undefined} />
           </Pressable>
         ) : null}
-        {editing ? <PencilButton label={`${wish.title} 수정`} onPress={onEdit} /> : null}
-      </View>
+        {editing ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`${wish.title} 수정`} onPress={onEdit} style={styles.expand}>
+            <Icon name="pencilSm" size={16} tint={colors.inkSoft} />
+          </Pressable>
+        ) : null}
+      </PaperCard>
 
       {open ? (
         <View style={styles.subList}>
           <View style={styles.guide} />
           {wish.subGoals.map((sub) => {
             const subPicked = pickedSubs.has(subKey(wish.id, sub.id));
-            const color = sub.link ? (sub.done ? colors.doneLink : colors.do.fg) : sub.done ? colors.doneText : colors.ink;
+            const color = sub.link ? (sub.done ? colors.doneLink : colors.do.fg) : sub.done ? colors.doneText : colors.text;
             return (
               <View key={sub.id} style={[styles.subRow, subPicked && { backgroundColor: colors.redSoft, borderRadius: 8 }]}>
-                <Checkbox size={18} checked={sub.done} dimmed={editing} label={`${sub.title} ${sub.done ? '완료 취소' : '완료'}`} onPress={editing ? () => onPickSub(sub) : () => onToggleSub(sub)} />
+                <Checkbox checked={sub.done} dimmed={editing} label={`${sub.title} ${sub.done ? '완료 취소' : '완료'}`} onPress={editing ? () => onPickSub(sub) : () => onToggleSub(sub)} />
                 <Pressable
                   accessibilityRole={editing ? 'button' : sub.link ? 'link' : undefined}
                   accessibilityState={editing ? { selected: subPicked } : undefined}
@@ -307,7 +344,7 @@ function WishGroup({
           {editing || wish.done ? null : (
             <Pressable accessibilityRole="button" onPress={onEdit} style={styles.addSub}>
               <Icon name="plusGray" size={18} />
-              <Text style={text('medium', 13, 18, colors.gray)}>하위 목표 추가</Text>
+              <Text style={text('medium', 13, 18, colors.gray)}>준비할 것 추가</Text>
             </Pressable>
           )}
         </View>
@@ -316,19 +353,10 @@ function WishGroup({
   );
 }
 
-function Checkbox({ size, checked, dimmed, label, onPress }: { size: 18 | 22; checked: boolean; dimmed: boolean; label: string; onPress: () => void }) {
-  const big = size === 22;
+function Checkbox({ checked, dimmed, label, onPress }: { checked: boolean; dimmed: boolean; label: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel={label} onPress={onPress} hitSlop={10}>
-      <View
-        style={[
-          styles.checkbox,
-          { width: size, height: size, borderRadius: big ? 7 : 5 },
-          checked ? { backgroundColor: colors.ink } : { borderWidth: 1.5, borderColor: colors.checkbox },
-          dimmed && { opacity: 0.35 },
-        ]}>
-        {checked ? <Icon name={big ? 'checkWish' : 'checkWhite'} size={big ? 14 : 11.2} /> : null}
-      </View>
+      <View style={[styles.checkbox, checked ? { backgroundColor: colors.sky } : { borderWidth: 1.5, borderColor: colors.checkbox }, dimmed && { opacity: 0.35 }]}>{checked ? <Icon name="checkWhite" size={11} /> : null}</View>
     </Pressable>
   );
 }
@@ -342,32 +370,37 @@ function PencilButton({ label, onPress }: { label: string; onPress: () => void }
 }
 
 const styles = StyleSheet.create({
-  progressWrap: { paddingTop: 12, paddingBottom: 10, paddingHorizontal: 20 },
-  progressCard: { backgroundColor: colors.albumBg, borderRadius: 14, paddingTop: 16, paddingBottom: 14, paddingHorizontal: 16, gap: 10 },
-  progressHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  track: { height: 6, borderRadius: 3, backgroundColor: colors.track, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },
-  // 피그마 156:2: 카드 왼쪽 위 모서리에 걸친 요술봉 (뒤집어서 살짝 기울임)
-  wand: { position: 'absolute', left: 20, top: 3, transform: [{ rotate: '-177.08deg' }, { scaleY: -1 }] },
-  tabRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: colors.border },
+  summary: { paddingTop: 6, paddingHorizontal: 20 },
+  score: { flexDirection: 'row', alignItems: 'flex-end' },
+  tabRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, paddingBottom: 12, paddingHorizontal: 20 },
   tabs: { flexDirection: 'row', gap: 22 },
-  tab: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingTop: 10, paddingBottom: 9, paddingHorizontal: 1, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingTop: 10, paddingBottom: 9, paddingHorizontal: 1, borderBottomWidth: 1.5, borderBottomColor: 'transparent' },
   editButton: { paddingLeft: 8, paddingRight: 10, paddingVertical: 5, borderRadius: 8 },
-  groupDivider: { borderTopWidth: 1, borderTopColor: colors.border },
-  wishRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12 },
-  wishRowEditing: { marginHorizontal: 8, marginVertical: 4, paddingHorizontal: 12, borderRadius: 12 },
-  wishMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  wishText: { flex: 1, alignItems: 'flex-start', gap: 3 },
+  group: { marginBottom: 10 },
+  ticket: { minHeight: 74, marginHorizontal: 16, flexDirection: 'row', alignItems: 'stretch' },
+  ticketPicked: { boxShadow: `0px 0px 0px 2px ${colors.danger}` },
+  stub: { width: 52, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.sky, borderTopLeftRadius: 2, borderBottomLeftRadius: 2, borderRightWidth: 1, borderStyle: 'dashed', borderColor: colors.skyLine },
+  circle: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.4, borderColor: colors.skyInk, alignItems: 'center', justifyContent: 'center' },
+  ticketBody: { flex: 1, justifyContent: 'center', gap: 3, paddingVertical: 12, paddingHorizontal: 14 },
+  ticketTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  progress: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 3 },
+  track: { width: 110, height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(30,28,36,0.16)' },
+  fill: { height: 3, backgroundColor: colors.pen },
+  expand: { width: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -8 },
+  write: { height: 34, paddingHorizontal: 16, borderRadius: 17, justifyContent: 'center', backgroundColor: colors.pen },
   strike: { textDecorationLine: 'line-through' },
-  chip: { backgroundColor: colors.do.bg, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  recent: { paddingTop: 20, paddingHorizontal: 16, gap: 12 },
+  recentRow: { flexDirection: 'row', gap: 14 },
+  recentCard: { flex: 1, maxWidth: '48%', height: 143, borderWidth: 5, borderColor: colors.white, backgroundColor: colors.surfaceAlt },
+  recentTitle: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: 'rgba(0,0,0,0.42)' },
+  dateTag: { position: 'absolute', right: 2, top: -8, width: 42, height: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.sky, transform: [{ rotate: '-8deg' }] },
   box24: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  subList: { paddingLeft: 54, paddingRight: 20, paddingBottom: 10 },
-  guide: { position: 'absolute', left: 30.25, top: 8, bottom: 12, width: 1.5, backgroundColor: colors.border },
+  subList: { paddingLeft: 66, paddingRight: 24, paddingTop: 6, paddingBottom: 6 },
+  guide: { position: 'absolute', left: 41, top: 8, bottom: 12, width: 1.5, backgroundColor: colors.border },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, paddingVertical: 5 },
   subText: { flex: 1, minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 4 },
   addSub: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 8, paddingBottom: 4 },
-  checkbox: { alignItems: 'center', justifyContent: 'center' },
-  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 10, paddingHorizontal: 20, borderTopWidth: 1, borderTopColor: colors.border },
-  editBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 7, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.white },
-  editBarButton: { flex: 1, height: 44, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  checkbox: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 10, paddingHorizontal: 20 },
+  editBar: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10 },
 });

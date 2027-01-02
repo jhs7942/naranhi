@@ -1,15 +1,14 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
 
 import { ConfirmPanel } from '@/components/ConfirmPanel';
 import { LeaveLayout } from '@/components/LeaveLayout';
+import { Screen } from '@/components/paper';
 import { useToast } from '@/components/Toast';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import { resetTo } from '@/lib/connectFlow';
 import { addMonth, fmt, today } from '@/lib/date';
 import { withParticle } from '@/lib/korean';
 import { syncReminders } from '@/lib/reminders';
-import { colors } from '@/theme/tokens';
 
 /** 설정 7 · 커플 연결 해제 */
 export default function DisconnectScreen() {
@@ -19,7 +18,7 @@ export default function DisconnectScreen() {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const partner = couple?.members.find((m) => m.id !== couple.meId);
-  if (!partner) return <View style={styles.screen} />;
+  if (!partner) return <Screen />;
 
   const disconnect = async () => {
     setBusy(true);
@@ -43,6 +42,7 @@ export default function DisconnectScreen() {
       <LeaveLayout
         header="커플 연결 해제"
         title={`${withParticle(partner.name, '와')}의 연결을 해제하면`}
+        soft
         points={[
           { title: '함께 쓰던 공간이 닫혀요', body: '두 사람 모두 일기, 사진, 일정을 볼 수 없게 돼요.' },
           { title: '한 달 동안 보관돼요', body: `${fmt.fullDay(addMonth(today()))} 전에 같은 상대와 다시 연결하면 그대로 돌아와요. 그 뒤에는 완전히 삭제돼요.` },
@@ -57,5 +57,3 @@ export default function DisconnectScreen() {
     </>
   );
 }
-
-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: colors.white } });

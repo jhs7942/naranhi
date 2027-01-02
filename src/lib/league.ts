@@ -1,4 +1,5 @@
 import type { League, LeagueDivision, LeagueState } from '@/data/types';
+import { QUIZ_SIZE } from '@/lib/quiz';
 
 /** 낮은 등급부터. 서버의 tier 숫자가 이 배열의 자리 번호다. 색은 피그마 L6의 티켓 색 */
 export const TIERS = [
@@ -14,12 +15,13 @@ export const TIERS = [
 
 export const DIVISION_LABEL: Record<LeagueDivision, string> = { girlfriend: '여자친구', boyfriend: '남자친구' };
 
-/** 하루 점수. 실제로 매기는 것은 서버다 (docs/sql/2027-01-01-weekly-league.sql) */
+/** 하루 점수. 실제로 매기는 것은 서버다 (docs/sql/2027-01-01-weekly-league.sql, 2027-01-02-solo-quiz.sql) */
 export const DAILY_POINTS = { wrote: 10, withPhoto: 3, hearted: 2 } as const;
-export const DAILY_MAX = DAILY_POINTS.wrote + DAILY_POINTS.withPhoto + DAILY_POINTS.hearted;
+/** 퀴즈는 맞힌 문제마다 1점 */
+export const DAILY_MAX = DAILY_POINTS.wrote + DAILY_POINTS.withPhoto + DAILY_POINTS.hearted + QUIZ_SIZE;
 
 export function todayPoints(today: League['today']): number {
-  return (today.wrote ? DAILY_POINTS.wrote : 0) + (today.withPhoto ? DAILY_POINTS.withPhoto : 0) + (today.hearted ? DAILY_POINTS.hearted : 0);
+  return (today.wrote ? DAILY_POINTS.wrote : 0) + (today.withPhoto ? DAILY_POINTS.withPhoto : 0) + (today.hearted ? DAILY_POINTS.hearted : 0) + today.quiz;
 }
 
 /** 등급 이름은 모두 받침이 없어 '로'만 붙인다 */
@@ -52,12 +54,11 @@ export function resultOf(result: NonNullable<League['lastResult']>): { tier: num
   return { tier, title: `이번 주도 ${TIERS[tier].name}예요`, body: result.short ? `승급까지 ${result.short}점이 모자랐어요.` : '이번 주도 함께 남겨 봐요.' };
 }
 
-/** 홈의 리그 한 줄. 서버에 리그가 없으면 undefined */
+/** 홈의 리그 한 줄. 서버에 리그가 없거나 아직 참가 전이면 undefined */
 export function homeLine(state: LeagueState): { value: string; note?: string; href: '/league' | '/league/result' } | undefined {
-  if (state.status === 'unavailable') return undefined;
-  if (state.status === 'notJoined') return { value: '참가하기', href: '/league' };
+  if (state.status !== 'joined') return undefined;
   const { league, resultSeen } = state;
-  if (!resultSeen) return { value: '지난주 결과가 나왔어요', href: '/league/result' };
+  if (!resultSeen) return { value: '지난주 결과 보기', href: '/league/result' };
   const me = league.rows.find((r) => r.isMe);
   const tier = TIERS[league.tier].name;
   if (!me) return { value: tier, note: league.settling ? '오전 9시에 시작해요' : '아직 순위가 없어요', href: '/league' };

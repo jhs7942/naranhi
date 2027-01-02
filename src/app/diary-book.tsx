@@ -2,8 +2,8 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Screen } from '@/components/paper';
 import { Icon } from '@/components/ui';
 import { useQuery } from '@/data/DataProvider';
 import type { Couple, DateKey, DiaryEntry, Photo } from '@/data/types';
@@ -34,7 +34,7 @@ export default function DiaryBookScreen() {
     return [...map].map(([day, entries]) => ({ date: day, entries })).reverse();
   }, [data]);
 
-  if (!data || pages.length === 0) return <SafeAreaView style={styles.screen} />;
+  if (!data || pages.length === 0) return <Screen />;
   return <Book pages={pages} couple={data.couple} photos={data.photos} startDate={date} />;
 }
 
@@ -60,7 +60,7 @@ function Book({ pages, couple, photos, startDate }: { pages: Page[]; couple: Cou
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <Screen>
       <View style={styles.header}>
         <View style={styles.side}>
           <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
@@ -107,7 +107,7 @@ function Book({ pages, couple, photos, startDate }: { pages: Page[]; couple: Cou
         </Text>
         <PageButton label="다음 기록" right disabled={index >= pages.length - 1} onPress={() => go(index + 1)} />
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -118,7 +118,7 @@ function DayPage({ page, couple, photos, scale }: { page: Page; couple: Couple; 
     <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
       <View style={styles.dateBlock}>
         <View style={styles.dateRow}>
-          <Text style={text('bold', 26, 35, colors.ink, { letterSpacing: -0.7 })}>
+          <Text style={text('bold', 26, 35, colors.text, { letterSpacing: -0.7 })}>
             {d.getMonth() + 1}월 {d.getDate()}일
           </Text>
           <Text style={text('regular', 14, 25, colors.gray)}>{weekday(page.date)}요일</Text>
@@ -139,7 +139,7 @@ function DayPage({ page, couple, photos, scale }: { page: Page; couple: Couple; 
                 <Image source={photo.source} style={StyleSheet.absoluteFill} contentFit="cover" />
               </View>
             ) : null}
-            {e.body ? <Text style={text('batang', 15.5 * scale, 29 * scale, colors.ink, { paddingTop: 12 })}>{e.body}</Text> : null}
+            {e.body ? <Text style={text('batang', 15.5 * scale, 29 * scale, colors.text, { paddingTop: 12 })}>{e.body}</Text> : null}
           </View>
         );
       })}
@@ -162,7 +162,6 @@ function PageButton({ label, right, disabled, onPress }: { label: string; right?
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
   header: { height: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
   side: { flex: 1, alignItems: 'flex-start' },
   back: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6 },

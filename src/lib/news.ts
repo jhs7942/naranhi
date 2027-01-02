@@ -72,6 +72,8 @@ export interface NewsItem {
   kind: Notice['kind'] | 'schedule';
   title: string;
   body: string;
+  /** body가 상대가 직접 쓴 글이면 true. 손글씨로 보여 준다 */
+  written?: boolean;
   /** ISO 시각 */
   at: string;
   /** 누르면 열 화면. 보고 싶어는 없고, 누르면 답장을 묻는다 */
@@ -108,7 +110,7 @@ export function buildNews(input: { couple: Couple; events: ScheduleEvent[]; entr
       case 'entry':
         // 아직 받지 못했거나 지운 글은 열 수 없으므로 뺀다
         if (!entry) return [];
-        return [{ ...base, title: entry.date === todayKey ? `${who} 오늘 얘기를 남겼어요` : `${who} ${fmt.monthDay(entry.date)} 얘기를 남겼어요`, body: entry.body || '사진을 남겼어요', url: `/story/${entry.id}` }];
+        return [{ ...base, title: entry.date === todayKey ? `${who} 오늘 얘기를 남겼어요` : `${who} ${fmt.monthDay(entry.date)} 얘기를 남겼어요`, body: entry.body || '사진을 남겼어요', written: !!entry.body, url: `/story/${entry.id}` }];
       case 'heart':
         return entry ? [{ ...base, title: `${who} 하트를 눌렀어요`, body: `${fmt.monthDay(entry.date)}에 남긴 내 기록`, url: `/record/${entry.date}` }] : [];
       case 'miss':

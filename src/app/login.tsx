@@ -7,6 +7,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { PaperCard, PaperTexture, Screen, Tape } from '@/components/paper';
 import { useToast } from '@/components/Toast';
 import { Icon } from '@/components/ui';
 import { colors, text } from '@/theme/tokens';
@@ -16,20 +17,22 @@ WebBrowser.maybeCompleteAuthSession();
 
 const KAKAO_YELLOW = '#fee500';
 const NAVER_GREEN = '#03c75a';
-const GOOGLE_BORDER = '#747775';
 
+/** 앞장 사진 위의 제목과 그 아래 한 줄 소개. 뒤에 다음 사진이 비친다 */
 const SLIDES = [
-  { title: '그날의 추억을 떠올려봐요', body: '매 순간 함께한 추억을\n느껴보세요', image: require('@/assets/figma/onboarding-1.png') },
-  { title: '서로의 일기를 공유해요', body: '말 못한 한마디를\n전해보는건 어떨까요?', image: require('@/assets/figma/onboarding-2.png') },
-  { title: '즐거웠던 추억을 모아봐요', body: '필름, 폴라로이드, 인생 네컷으로\n모아봐요', image: require('@/assets/figma/onboarding-3.png') },
-  { title: '다음을 기다려봐요', body: '우리의 약속을\n사진과 함께 담아봐요', image: require('@/assets/figma/onboarding-4.png') },
-  { title: '언제나 서로를 느껴요', body: '소중한 추억을\n언제든 꺼내볼 수 있어요.', image: require('@/assets/figma/onboarding-5.png') },
+  { title: '그날을 다시\n꺼내 보는 곳', body: '함께한 하루가 속지 한 장으로 남아요.', image: require('@/assets/onboarding/1.jpg') },
+  { title: '서로의 일기를\n읽는 곳', body: '말 못한 한마디를 일기로 전해 보세요.', image: require('@/assets/onboarding/2.jpg') },
+  { title: '추억을 모아\n걸어 두는 곳', body: '필름, 폴라로이드, 네컷으로 모아봐요.', image: require('@/assets/onboarding/3.jpg') },
+  { title: '다음 약속을\n기다리는 곳', body: '우리의 약속을 사진과 함께 담아봐요.', image: require('@/assets/onboarding/4.jpg') },
+  { title: '언제나 서로를\n느끼는 곳', body: '소중한 추억을 언제든 꺼내볼 수 있어요.', image: require('@/assets/onboarding/5.jpg') },
 ];
 
 /** 온보딩 1~5. 소개를 옆으로 넘겨 보고, 로그인 버튼은 아래에 늘 있다 */
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  // 낮은 화면에서는 폴라로이드를 줄여 로그인 버튼과 함께 보이게 한다
+  const printWidth = Math.min(width * 0.7, (height - 250) * 0.46, 340);
   const toast = useToast();
   const { status, signInAsGuest, signInWithKakao, signInWithGoogle, signInWithNaver, signInWithApple } = useAuth();
   // 애플 로그인은 아이폰에서만 보인다 (안드로이드·웹은 애플 기본 로그인 창이 없다)
@@ -39,7 +42,8 @@ export default function LoginScreen() {
     AppleAuthentication.isAvailableAsync().then(setAppleReady).catch(() => undefined);
   }, []);
   const [page, setPage] = useState(0);
-  const [busy, setBusy] = useState(false);
+  /** 로그인 창이 열려 있는 서비스 이름 */
+  const [busy, setBusy] = useState<string | undefined>(undefined);
 
   /**
    * 카카오·구글·네이버 로그인. 로그인되면 앱 첫 화면 결정(루트 레이아웃)이 알아서 다음 화면으로 보낸다
@@ -47,7 +51,7 @@ export default function LoginScreen() {
    */
   const startWith = async (signIn: () => Promise<void>, name: string) => {
     if (status === 'mock') return toast('예시 데이터 모드에서는 로그인하지 않아요');
-    setBusy(true);
+    setBusy(name);
     try {
       await signIn();
     } catch (e) {
@@ -56,25 +60,32 @@ export default function LoginScreen() {
       if (__DEV__) console.warn(`${name} 로그인 실패`, e);
       toast(`${name}로 로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.${reason}`);
     } finally {
-      setBusy(false);
+      setBusy(undefined);
     }
   };
 
   /** 개발 중에만 쓰는 임시 계정 로그인 */
   const startAsGuest = async () => {
-    setBusy(true);
+    setBusy('임시 계정');
     try {
       await signInAsGuest();
       if (status === 'mock') router.replace('/');
     } catch {
       toast('로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
     } finally {
-      setBusy(false);
+      setBusy(undefined);
     }
   };
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
+    <Screen edges={['top']} style={{ paddingBottom: insets.bottom + 16 }}>
+      <View style={styles.top}>
+        <Text style={text('bold', 16, 23)}>나란히</Text>
+        <Text style={text('numeral', 21, 28)}>
+          0{page + 1}
+          <Text style={text('numeral', 13, 28, colors.gray)}> / 0{SLIDES.length}</Text>
+        </Text>
+      </View>
       <ScrollView contentContainerStyle={styles.intro} showsVerticalScrollIndicator={false}>
         <ScrollView
           horizontal
@@ -83,13 +94,23 @@ export default function LoginScreen() {
           scrollEventThrottle={16}
           onScroll={(e) => setPage(Math.min(SLIDES.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / width))))}
           style={{ flexGrow: 0 }}>
-          {SLIDES.map((slide) => (
+          {SLIDES.map((slide, i) => (
             <View key={slide.title} style={[styles.slide, { width }]}>
-              <View style={styles.slideBody}>
-                <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8 })}>{slide.title}</Text>
-                <Text style={text('regular', 14, 22, colors.gray, { paddingTop: 20 })}>{slide.body}</Text>
-                <Image source={slide.image} style={styles.preview} contentFit="contain" />
+              <View style={{ width: printWidth }}>
+                <View style={[styles.print, styles.printBack, { width: printWidth * 0.86 }]}>
+                  <Image source={SLIDES[(i + 1) % SLIDES.length].image} style={{ width: '100%', aspectRatio: 0.86 }} contentFit="cover" />
+                </View>
+                <View style={[styles.print, { transform: [{ rotate: '-3deg' }] }]}>
+                  <PaperTexture />
+                  <Image source={slide.image} style={{ width: '100%', aspectRatio: 0.86 }} contentFit="cover" />
+                  <Tape />
+                </View>
+                <PaperCard tilt={2} style={styles.title}>
+                  <Tape tilt={3} style={{ left: '78%', top: -8 }} />
+                  <Text style={text('batangBold', 21, 32, colors.ink, { letterSpacing: -0.4 })}>{slide.title}</Text>
+                </PaperCard>
               </View>
+              <Text style={text('regular', 14, 22, colors.text2, { alignSelf: 'stretch', paddingTop: 28 })}>{slide.body}</Text>
             </View>
           ))}
         </ScrollView>
@@ -100,22 +121,26 @@ export default function LoginScreen() {
         </View>
       </ScrollView>
 
-      <Text style={text('regular', 12, 18, colors.gray, { textAlign: 'center' })}>간편하게 시작하기</Text>
+      <View style={styles.start}>
+        <View style={styles.line} />
+        <Text accessibilityLiveRegion="polite" style={text('regular', 12, 18, colors.text2)}>{busy && busy !== '임시 계정' ? `${busy} 창에서 계속해 주세요` : '간편하게 시작하기'}</Text>
+        <View style={styles.line} />
+      </View>
       <View style={styles.sns}>
-        <SnsButton label="카카오" background={KAKAO_YELLOW} disabled={busy} onPress={() => startWith(signInWithKakao, '카카오')}>
+        <SnsButton label="카카오" background={KAKAO_YELLOW} active={busy === '카카오'} disabled={!!busy} onPress={() => startWith(signInWithKakao, '카카오')}>
           <View style={styles.kakao}>
             <Icon name="kakaoBubble" size={30} style={{ height: 26 }} />
             <Text style={styles.talk}>TALK</Text>
           </View>
         </SnsButton>
-        <SnsButton label="네이버" background={NAVER_GREEN} disabled={busy} onPress={() => startWith(signInWithNaver, '네이버')}>
+        <SnsButton label="네이버" background={NAVER_GREEN} active={busy === '네이버'} disabled={!!busy} onPress={() => startWith(signInWithNaver, '네이버')}>
           <Icon name="naver" size={20} />
         </SnsButton>
-        <SnsButton label="Google" background={colors.white} border disabled={busy} onPress={() => startWith(signInWithGoogle, '구글')}>
+        <SnsButton label="Google" background={colors.white} active={busy === '구글'} disabled={!!busy} onPress={() => startWith(signInWithGoogle, '구글')}>
           <Icon name="google" size={25} />
         </SnsButton>
         {appleReady ? (
-          <SnsButton label="Apple" background={colors.ink} disabled={busy} onPress={() => startWith(signInWithApple, '애플')}>
+          <SnsButton label="Apple" background="#000000" active={busy === '애플'} disabled={!!busy} onPress={() => startWith(signInWithApple, '애플')}>
             {/* 애플 로고 글자(U+F8FF)는 애플 기기에서만 그려진다. 이 버튼도 아이폰에서만 보인다 */}
             <Text style={styles.appleLogo}>{'\uF8FF'}</Text>
           </SnsButton>
@@ -123,7 +148,7 @@ export default function LoginScreen() {
       </View>
       {__DEV__ ? (
         // 출시한 앱에는 보이지 않는다
-        <Pressable accessibilityRole="button" disabled={busy} onPress={startAsGuest} hitSlop={8} style={styles.guest}>
+        <Pressable accessibilityRole="button" disabled={!!busy} onPress={startAsGuest} hitSlop={8} style={styles.guest}>
           <Text style={text('regular', 11, 16, colors.gray, { textDecorationLine: 'underline' })}>개발용: 로그인 없이 시작</Text>
         </Pressable>
       ) : null}
@@ -139,32 +164,34 @@ export default function LoginScreen() {
         </Text>
         에 동의해요.
       </Text>
-    </View>
+    </Screen>
   );
 }
 
-function SnsButton({ label, background, border, disabled, onPress, children }: { label: string; background: string; border?: boolean; disabled?: boolean; onPress: () => void; children: React.ReactNode }) {
+function SnsButton({ label, background, active, disabled, onPress, children }: { label: string; background: string; active?: boolean; disabled?: boolean; onPress: () => void; children: React.ReactNode }) {
   return (
     // disabled: 로그인 창이 열려 있는 동안 두 번 누르지 않게 한다
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label}로 시작하기`} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={{ alignItems: 'center', gap: 7 }}>
-      <View style={[styles.round, { backgroundColor: background }, border && { borderWidth: 1, borderColor: GOOGLE_BORDER }]}>{children}</View>
-      <Text style={text('regular', 10, 15, colors.gray)}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label}로 시작하기`} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={[styles.ring, active && { borderColor: colors.text }, disabled && !active && { opacity: 0.35 }]}>
+      <View style={[styles.round, { backgroundColor: background }]}>{children}</View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
+  top: { height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24 },
   // 화면이 작으면 소개 부분만 위아래로 움직인다
   intro: { flexGrow: 1, justifyContent: 'center', paddingVertical: 16 },
-  slide: { paddingHorizontal: 24 },
-  // 태블릿이나 웹처럼 넓은 화면에서도 글과 그림이 함께 가운데에 오게 한다
-  slideBody: { width: '100%', maxWidth: 420, alignSelf: 'center' },
-  preview: { width: '100%', aspectRatio: 342 / 280, marginTop: 33 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: 30 },
-  dot: { width: 5, height: 5, borderRadius: 4, backgroundColor: colors.grabber },
-  dotActive: { width: 18, backgroundColor: colors.ink },
-  sns: { flexDirection: 'row', justifyContent: 'center', gap: 28, paddingTop: 14 },
+  slide: { alignItems: 'center', paddingHorizontal: 28, paddingTop: 18 },
+  print: { padding: 12, paddingBottom: 59, backgroundColor: colors.paper, boxShadow: '7px 14px 33px rgba(0,0,0,0.36)' },
+  printBack: { position: 'absolute', right: -26, top: 26, transform: [{ rotate: '5deg' }], opacity: 0.75 },
+  title: { alignSelf: 'flex-end', marginTop: -76, marginRight: -34, paddingVertical: 14, paddingHorizontal: 24 },
+  dots: { flexDirection: 'row', gap: 4, paddingTop: 16, paddingHorizontal: 28 },
+  dot: { width: 14, height: 3, borderRadius: 1.5, backgroundColor: colors.track },
+  dotActive: { width: 26, backgroundColor: colors.orange },
+  start: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  line: { width: 36, height: 1, backgroundColor: colors.track },
+  sns: { alignSelf: 'center', flexDirection: 'row', gap: 8, marginTop: 14, padding: 10, borderRadius: 44, borderWidth: 1, borderColor: colors.note.barBorder, backgroundColor: colors.note.bar },
+  ring: { padding: 3, borderRadius: 34, borderWidth: 2, borderColor: 'transparent' },
   round: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   kakao: { width: 30, height: 26 },
   talk: { position: 'absolute', left: 4.7, top: 7, fontFamily: 'NotoSansKR_700Bold', fontSize: 8, lineHeight: 9.4, letterSpacing: 0.2, color: KAKAO_YELLOW },

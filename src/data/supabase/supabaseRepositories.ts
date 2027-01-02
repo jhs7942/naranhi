@@ -11,6 +11,7 @@ import { createSettingsStore } from '../mock/mockRepositories';
 import { applyEntryEdit, type Repositories } from '../repositories';
 import type { Couple, DateKey, DiaryEntry, FourCutLayout, InviteStatus, Member, MemberId, NewDiaryEntry, Photo, PhotoKind } from '../types';
 import { createSupabaseLeague } from './supabaseLeague';
+import { createSupabaseQuiz } from './supabaseQuiz';
 import { createSupabaseShared } from './supabaseShared';
 
 /** 앱의 두 자리. 커플에 먼저 들어온 사람이 첫 자리다 */
@@ -428,6 +429,14 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
     else syncInBackground();
   }
 
+  /** 올리는 사이에 더해진 것까지 지금 올린다 */
+  async function uploadPending() {
+    const left = async () => (await readJson<OutboxItem[]>(KEY_OUTBOX, [])).length > 0;
+    await sync();
+    if (await left()) await sync();
+    if (await left()) throw new Error('아직 올리지 못한 기록이 있어요');
+  }
+
   async function localEntries(): Promise<DiaryEntry[]> {
     return (await readJson<DiaryEntry[]>(KEY_ENTRIES, [])).sort(byNewest);
   }
@@ -546,6 +555,7 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
       },
     },
     diary: {
+      uploadPending,
       async listEntries() {
         await syncBeforeRead((await localEntries()).length > 0);
         return localEntries();
@@ -654,6 +664,7 @@ export function createSupabaseRepositories(client: SupabaseClient, userId: strin
     wishlist: shared.wishlist,
     notices: shared.notices,
     league: createSupabaseLeague(client, userId),
+    quiz: createSupabaseQuiz(client),
     settings: createSettingsStore(userId),
   };
 }

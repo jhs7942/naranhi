@@ -1,17 +1,21 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { Waiting } from '@/components/Waiting';
+import { FilmRolls } from '@/components/album/FilmRolls';
+import { FourCutWall } from '@/components/album/FourCutWall';
+import { PhotoButton, PickContext } from '@/components/album/PhotoButton';
 import { ConfirmPanel } from '@/components/ConfirmPanel';
-import { FourCutPhoto } from '@/components/FourCut';
-import { NOT_READY, useToast } from '@/components/Toast';
-import { Fab, HeaderBar, Icon, TitleTabs } from '@/components/ui';
+import { Screen, useTabBarSpace, WishTag } from '@/components/paper';
+import { useToast } from '@/components/Toast';
+import { HeaderBar, Icon, TitleTabs } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import { isCaptionLocked } from '@/lib/caption';
-import type { AlbumTheme, Photo } from '@/data/types';
-import { fmt, monthKey, today } from '@/lib/date';
+import type { DateKey, AlbumTheme, Photo } from '@/data/types';
+import { fmt, monthKey, today, monthStart } from '@/lib/date';
+import { groupBy } from '@/lib/group';
 import { withParticle } from '@/lib/korean';
 import { fourCutLayoutOf, pickPhotos } from '@/lib/photoFile';
 import { colors, layout, shadows, text } from '@/theme/tokens';
@@ -19,18 +23,15 @@ import { colors, layout, shadows, text } from '@/theme/tokens';
 /** 한 번에 올릴 수 있는 장수 */
 const MAX_UPLOAD = 20;
 
-/** 사진을 눌렀을 때 할 일. picked가 있으면 고르기 모드다 */
-const PickContext = createContext<{ picked?: ReadonlySet<string>; onPress: (photo: Photo) => void }>({ onPress: () => undefined });
-
 type Tab = 'photo' | 'fourcut';
 const TABS = [
   { key: 'photo', label: '사진' },
   { key: 'fourcut', label: '네컷' },
 ] as const;
 const THEMES: { key: AlbumTheme; label: string }[] = [
-  { key: 'grid', label: '기본' },
-  { key: 'polaroid', label: '폴라로이드' },
   { key: 'film', label: '필름' },
+  { key: 'grid', label: '모아보기' },
+  { key: 'polaroid', label: '폴라로이드' },
 ];
 
 export default function AlbumScreen() {
@@ -40,7 +41,7 @@ export default function AlbumScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const toast = useToast();
-  const { data, reload } = useQuery(async (r) => {
+  const { data, error, reload, refresh } = useQuery(async (r) => {
     const [photos, couple, fourCutCandidates] = await Promise.all([r.photos.listPhotos(), r.couple.getCouple(), r.photos.countFourCutCandidates()]);
     return { photos, couple, fourCutCandidates };
   });
@@ -49,6 +50,8 @@ export default function AlbumScreen() {
   useFocusEffect(useCallback(() => reload(), [reload]));
 
   const [picked, setPicked] = useState<ReadonlySet<string> | undefined>(undefined);
+  /** 필름에서 보고 있는 달 */
+  const [month, setMonth] = useState<DateKey | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const tabPhotos = useMemo(() => photos?.filter((p) => p.kind === tab) ?? [], [photos, tab]);
@@ -75,6 +78,12 @@ export default function AlbumScreen() {
     if (picked) setPicked(new Set());
   };
 
+  /** 안 보이는 달의 사진이 함께 골라져 있지 않게 비운다 */
+  const changeMonth = (next: DateKey) => {
+    setMonth(next);
+    if (picked) setPicked(new Set());
+  };
+
   const upload = async () => {
     if (busy) return;
     setBusy(true);
@@ -92,7 +101,10 @@ export default function AlbumScreen() {
           fourCutLayout: tab === 'fourcut' ? fourCutLayoutOf(f.width, f.height) : undefined,
         })),
       );
-      toast(`사진 ${files.length}장을 남겼어요`);
+      // 사진은 찍은 날의 달로 들어간다. 올린 사진이 바로 보이게 그 달로 옮긴다
+      const months = new Set(files.map((f) => monthStart(f.takenOn ?? today())));
+      setMonth([...months].sort().at(-1));
+      toast(months.size > 1 ? `사진 ${files.length}장을 찍은 달마다 나눠 담았어요` : `사진 ${files.length}장을 남겼어요`);
       reload();
     } catch {
       toast('사진을 올리지 못했어요. 다시 시도해 주세요.');
@@ -126,12 +138,12 @@ export default function AlbumScreen() {
     setFavoritesOnly((value) => !value);
     if (picked) setPicked(new Set());
   };
-  const tinted = tab === 'fourcut' || theme === 'polaroid';
+  const barSpace = useTabBarSpace();
 
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
+    <Screen ground="film" edges={['top']}>
       <HeaderBar>
-        <TitleTabs tabs={TABS} value={tab} onChange={changeTab} inactiveOpacity={tab === 'photo' && theme === 'grid' ? 0.5 : 1} />
+        <TitleTabs tabs={TABS} value={tab} onChange={changeTab} />
         <View style={styles.row}>
           {tab === 'photo' ? (
             <Pressable
@@ -144,34 +156,36 @@ export default function AlbumScreen() {
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={tab === 'photo' ? '별표한 사진만 보기' : '별표한 네컷만 보기'}
+            accessibilityLabel={tab === 'photo' ? '아끼는 사진만 보기' : '아끼는 네컷만 보기'}
             accessibilityState={{ selected: favoritesOnly }}
             onPress={toggleFavorites}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-            <Icon name={favoritesOnly ? 'starBadge' : 'starOutline'} size={24} tint={colors.ink} />
+            <Icon name={favoritesOnly ? 'starBadge' : 'starOutline'} size={24} tint={favoritesOnly ? colors.orange : colors.text} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={picked ? '선택 취소' : '사진 여러 장 선택'}
             onPress={() => setPicked(picked ? undefined : new Set())}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-            <Icon name={picked ? 'x' : 'selectPhotos'} size={picked ? 30 : 24} tint={colors.ink} />
+            <Icon name={picked ? 'x' : 'selectPhotos'} size={picked ? 30 : 24} tint={colors.text} />
           </Pressable>
         </View>
       </HeaderBar>
 
-      <View style={[styles.body, tinted && { backgroundColor: colors.albumBg }]}>
+      <View style={{ flex: 1 }}>
         <PickContext value={{ picked, onPress: pressPhoto }}>
-          {!photos || (tab === 'photo' && !theme) ? null : visiblePhotos.length === 0 ? (
+          {!photos && error ? (
+            <Waiting failed="사진을 불러오지 못했어요" onRetry={refresh} />
+          ) : !photos || (tab === 'photo' && !theme) ? null : tab === 'photo' && theme === 'film' ? (
+            <FilmRolls photos={visiblePhotos} picked={month} onPickMonth={changeMonth} favoritesOnly={favoritesOnly} />
+          ) : visiblePhotos.length === 0 ? (
             <Text style={text('regular', 14, 23, colors.gray, { textAlign: 'center', paddingTop: 160 })}>
-              {favoritesOnly ? '아직 별표한 ' : '아직 올린 '}{tab === 'fourcut' ? '네컷이' : '사진이'} 없어요
+              {favoritesOnly ? '아직 아끼는 ' : '아직 올린 '}{tab === 'fourcut' ? '네컷이' : '사진이'} 없어요
             </Text>
           ) : tab === 'fourcut' ? (
-            <FourCutMasonry items={visiblePhotos} all={tabPhotos} favoritesOnly={favoritesOnly} candidates={data?.fourCutCandidates ?? 0} />
+            <FourCutWall items={visiblePhotos} all={tabPhotos} favoritesOnly={favoritesOnly} candidates={data?.fourCutCandidates ?? 0} />
           ) : theme === 'polaroid' ? (
             <PolaroidAlbum photos={visiblePhotos} />
-          ) : theme === 'film' ? (
-            <FilmAlbum photos={visiblePhotos} />
           ) : (
             <GridAlbum photos={visiblePhotos} />
           )}
@@ -195,15 +209,15 @@ export default function AlbumScreen() {
       ) : null}
 
       {picked ? (
-        <View style={styles.pickBar}>
-          <Text accessibilityLiveRegion="polite" style={text('medium', 14, 20, pickedPhotos.length ? colors.ink : colors.gray, { flex: 1 })}>
+        <View style={[styles.pickBar, { marginBottom: barSpace }]}>
+          <Text accessibilityLiveRegion="polite" style={text('medium', 14, 20, pickedPhotos.length ? colors.text : colors.gray, { flex: 1 })}>
             {pickedPhotos.length ? `${pickedPhotos.length}장 선택` : '사진을 골라주세요'}
           </Text>
           <PickAction
             icon={allStarred ? 'starBadge' : 'starOutline'}
-            label={allStarred ? '별표 빼기' : '별표'}
+            label={allStarred ? '아끼기 취소' : '아끼기'}
             disabled={pickedPhotos.length === 0 || busy}
-            onPress={() => runPicked(pickedPhotos, (p) => repos.photos.setFavorite(p.id, !allStarred), allStarred ? '별표를 뺐어요' : '별표를 달았어요')}
+            onPress={() => runPicked(pickedPhotos, (p) => repos.photos.setFavorite(p.id, !allStarred), `아끼는 ${tab === 'fourcut' ? '네컷' : '사진'}에${allStarred ? '서 뺐어요' : ' 담았어요'}`)}
           />
           <View style={styles.pickDivider} />
           <PickAction
@@ -214,7 +228,10 @@ export default function AlbumScreen() {
           />
         </View>
       ) : (
-        <Fab icon={tab === 'fourcut' ? 'fourcut' : 'imageFab'} label={tab === 'fourcut' ? '네컷 올리기' : '사진 올리기'} onPress={upload} />
+        <Pressable accessibilityRole="button" accessibilityState={{ busy }} disabled={busy} onPress={upload} style={({ pressed }) => [styles.upload, shadows.button, { bottom: barSpace }, (pressed || busy) && { opacity: 0.7 }]}>
+          <Icon name="plus" size={18} tint={colors.buttonInk} />
+          <Text style={text('bold', 14, 20, colors.buttonInk)}>{busy ? '올리는 중' : tab === 'fourcut' ? '네컷 올리기' : '사진 올리기'}</Text>
+        </Pressable>
       )}
 
       <ConfirmPanel
@@ -229,7 +246,7 @@ export default function AlbumScreen() {
         onConfirm={() => runPicked(removable, (p) => repos.photos.deletePhoto(p.id), '사진을 지웠어요')}
         onClose={() => setConfirming(false)}
       />
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -239,7 +256,7 @@ function PickAction({ icon, label, disabled, onPress }: {
   disabled: boolean;
   onPress: () => void;
 }) {
-  const tint = disabled ? colors.hint : icon === 'trashRed' ? colors.danger : colors.ink;
+  const tint = disabled ? colors.hint : icon === 'trashRed' ? colors.dangerText : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -253,46 +270,19 @@ function PickAction({ icon, label, disabled, onPress }: {
   );
 }
 
-/** 사진 한 칸. 누르면 크게 보고, 고르기 모드에서는 고른다 */
-function PhotoButton({ photo, style, children }: { photo: Photo; style?: StyleProp<ViewStyle>; children: ReactNode }) {
-  const { picked, onPress } = useContext(PickContext);
-  const selected = picked?.has(photo.id) ?? false;
-  return (
-    <Pressable
-      accessibilityRole={picked ? 'checkbox' : 'button'}
-      accessibilityState={picked ? { checked: selected } : undefined}
-      accessibilityLabel={`${fmt.monthDay(photo.takenOn)} 사진${photo.caption ? `, ${photo.caption}` : ''}`}
-      onPress={() => onPress(photo)}
-      style={style}>
-      {children}
-      {picked ? <View style={[styles.pickMark, selected && { backgroundColor: colors.ink }]}>{selected ? <Icon name="checkRadio" size={12} /> : null}</View> : null}
-    </Pressable>
-  );
-}
-
-function groupBy<T>(items: T[], key: (t: T) => string) {
-  const out: { key: string; items: T[] }[] = [];
-  for (const it of items) {
-    const k = key(it);
-    const last = out[out.length - 1];
-    if (last?.key === k) last.items.push(it);
-    else out.push({ key: k, items: [it] });
-  }
-  return out;
-}
-
 const monthTitle = (m: string) => fmt.yearMonth(`${m}-01`);
 
 /* ---------- 기본 그리드 (5:2) ---------- */
 function GridAlbum({ photos }: { photos: Photo[] }) {
   const { width } = useWindowDimensions();
   const cell = (width - 4) / 3;
+  const bottomSpace = useTabBarSpace();
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 88 }}>
+    <ScrollView contentContainerStyle={{ paddingBottom: bottomSpace + 50 }}>
       {groupBy(photos, (p) => monthKey(p.takenOn)).map((month) => (
         <View key={month.key}>
           <View style={styles.gridMonth}>
-            <Text style={text('bold', 20, 28, colors.ink, { letterSpacing: -0.2 })}>{monthTitle(month.key)}</Text>
+            <Text style={text('bold', 20, 28, colors.text, { letterSpacing: -0.2 })}>{monthTitle(month.key)}</Text>
           </View>
           {groupBy(month.items, (p) => p.takenOn).map((day) => (
             <View key={day.key}>
@@ -336,8 +326,9 @@ function PolaroidAlbum({ photos }: { photos: Photo[] }) {
   const { width } = useWindowDimensions();
   const cardW = (width - 32 - 24) / 3;
   const photoW = cardW - 14;
+  const bottomSpace = useTabBarSpace();
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 96 }}>
+    <ScrollView contentContainerStyle={{ paddingBottom: bottomSpace + 50 }}>
       {groupBy(photos, (p) => monthKey(p.takenOn)).map((month) => (
         <View key={month.key}>
           <CountHeader title={monthTitle(month.key)} count={month.items.length} />
@@ -347,14 +338,14 @@ function PolaroidAlbum({ photos }: { photos: Photo[] }) {
                 <View style={{ width: photoW, height: photoW, backgroundColor: colors.photoBg }}>
                   <Image source={p.source} style={StyleSheet.absoluteFill} contentFit="cover" />
                   {/* 위시리스트를 이루며 찍은 사진 (128:346) */}
-                  {p.wishId ? <Icon name="wand" size={20} style={styles.wishBadge} /> : null}
+                  {p.wishId ? <WishTag style={styles.wishBadge} /> : null}
                 </View>
                 <View style={styles.polaroidFoot}>
-                  <Text style={text('pen', (p.caption?.length ?? 0) > 8 ? 14 : 16, 17, colors.handInk, { flex: 1 })}>
-                    {fmt.dotMonthDay(p.takenOn)}
+                  <Text style={text('pen', (p.caption?.length ?? 0) > 8 ? 14 : 16, 17, colors.pen, { flex: 1 })}>
+                    <Text style={text('mono', 9.5, 17, colors.inkSoft)}>{fmt.dotMonthDay(p.takenOn)}</Text>
                     {p.caption ? ` ${p.caption}` : ''}
                   </Text>
-                  {p.favorite ? <Icon name="starBadge" size={12} tint={colors.muted} /> : null}
+                  {p.favorite ? <Icon name="starBadge" size={12} tint={colors.orange} /> : null}
                 </View>
               </PhotoButton>
             ))}
@@ -362,154 +353,6 @@ function PolaroidAlbum({ photos }: { photos: Photo[] }) {
         </View>
       ))}
     </ScrollView>
-  );
-}
-
-/* ---------- 필름 (28:2) ---------- */
-function FilmAlbum({ photos }: { photos: Photo[] }) {
-  const { width } = useWindowDimensions();
-  const stripW = width - 24;
-  const frameW = (stripW - 16 - 12) / 3;
-  const frameH = frameW * (84 / 113);
-  const sprockets = Math.floor((stripW - 20) / 21);
-  const Sprockets = () => (
-    <View style={styles.sprocketRow}>
-      {Array.from({ length: sprockets }, (_, i) => (
-        <View key={i} style={styles.sprocket} />
-      ))}
-    </View>
-  );
-  return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 88 }}>
-      {groupBy(photos, (p) => monthKey(p.takenOn)).map((month, mi) => (
-        <View key={month.key} style={mi > 0 ? { paddingTop: 6 } : null}>
-          <View style={styles.filmMonth}>
-            <Text style={text('bold', 20, 28, colors.ink, { letterSpacing: -0.2 })}>{monthTitle(month.key)}</Text>
-            <Text style={text('mono', 10, 14, colors.gray, { letterSpacing: 0.6 })}>ROLL · {fmt.roll(month.key + '-01')}</Text>
-          </View>
-          {groupBy(month.items, (p) => p.takenOn).map((day) => {
-            const strips = groupBy(day.items.map((p, i) => ({ p, i })), ({ i }) => String(Math.floor(i / 3)));
-            return (
-              <View key={day.key}>
-                <View style={styles.filmDay}>
-                  <Text style={[text('bold', 13, 18.2, colors.text2), { flex: 1 }]}>
-                    {fmt.monthDayW(day.key)}
-                  </Text>
-                  <Text style={text('monoMedium', 10, 14, colors.gray, { letterSpacing: 0.6 })}>{day.items.length} EXP</Text>
-                  <Icon name="filmRoll" size={14} />
-                </View>
-                {strips.map((strip) => (
-                  <View key={strip.key} style={[styles.filmStrip, shadows.film, { width: stripW }]}>
-                    <Sprockets />
-                    <Text style={[text('mono', 7, 9.8, colors.film.label, { letterSpacing: 1.68 }), { paddingTop: 4, paddingBottom: 3, paddingHorizontal: 2 }]}>
-                      NARANHI 400 · {fmt.filmLabel(day.key)}
-                    </Text>
-                    <View style={{ flexDirection: 'row', gap: 6 }}>
-                      {[0, 1, 2].map((slot) => {
-                        const cell = strip.items[slot];
-                        const n = cell ? String(cell.i + 1).padStart(2, '0') : '';
-                        return (
-                          <View key={slot} style={{ width: frameW, gap: 3 }}>
-                            <View style={[styles.frame, { height: frameH }, !cell && { backgroundColor: colors.film.frameEmpty }]}>
-                              {cell ? (
-                                <PhotoButton photo={cell.p} style={StyleSheet.absoluteFill}>
-                                  <Image source={cell.p.source} style={StyleSheet.absoluteFill} contentFit="cover" />
-                                  <Text style={[text('monoSemiBold', 8.5, 11.9, colors.film.stamp, { letterSpacing: 0.51 }), styles.stamp]}>
-                                    {fmt.filmStamp(day.key)}
-                                  </Text>
-                                </PhotoButton>
-                              ) : null}
-                            </View>
-                            <Text style={[text('mono', 7, 9.8, colors.film.label, { letterSpacing: 0.98 }), { paddingLeft: 2 }]}>
-                              {cell ? `${n}  ▸  ${n}A` : ' '}
-                            </Text>
-                          </View>
-                        );
-                      })}
-                    </View>
-                    <Sprockets />
-                  </View>
-                ))}
-              </View>
-            );
-          })}
-        </View>
-      ))}
-    </ScrollView>
-  );
-}
-
-/* ---------- 네컷 메이슨리 (77:2) ---------- */
-function fourCutHeight(photo: Photo, width: number) {
-  return width * (photo.height / photo.width);
-}
-
-function FourCutMasonry({ items, all, favoritesOnly, candidates }: { items: Photo[]; all: Photo[]; favoritesOnly: boolean; candidates: number }) {
-  const toast = useToast();
-  const { width } = useWindowDimensions();
-  const colW = (width - 32 - 28) / 3;
-  return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 96 }}>
-      {/* 보관함에서 네컷을 찾아 주는 기능. 찾은 사진이 있을 때만, 즐겨찾기만 볼 때는 숨긴다 */}
-      {candidates === 0 || favoritesOnly ? null : (
-        <View style={{ paddingTop: 10, paddingHorizontal: 16 }}>
-          <Pressable accessibilityRole="button" onPress={() => toast(NOT_READY)} style={styles.banner}>
-            <Text style={[text('bold', 13, 18.2), { flex: 1 }]}>보관함에서 네컷으로 보이는 사진 {candidates}장을 찾았어요</Text>
-            <Text style={text('regular', 13, 18.2, colors.gray)}>›</Text>
-          </Pressable>
-        </View>
-      )}
-      {groupBy(items, (p) => monthKey(p.takenOn)).map((month) => {
-        const wide = month.items.filter((p) => p.fourCutLayout === 'wide');
-        const rest = month.items.filter((p) => p.fourCutLayout !== 'wide');
-        // 가장 짧은 열에 차례로 쌓는다
-        const cols: Photo[][] = [[], [], []];
-        const heights = [0, 0, 0];
-        for (const p of rest) {
-          const i = heights.indexOf(Math.min(...heights));
-          cols[i].push(p);
-          heights[i] += fourCutHeight(p, colW) + 35;
-        }
-        return (
-          <View key={month.key}>
-            <CountHeader title={monthTitle(month.key)} count={month.items.length} />
-            {wide.map((p) => (
-              <PhotoButton key={p.id} photo={p} style={{ marginHorizontal: 16, marginBottom: 14, gap: 5 }}>
-                <FourCutPhoto photo={p} all={all} width={width - 32} height={fourCutHeight(p, width - 32)} style={shadows.fourCut} />
-                <Caption photo={p} />
-              </PhotoButton>
-            ))}
-            <View style={{ flexDirection: 'row', gap: 14, paddingHorizontal: 16 }}>
-              {cols.map((col, ci) => (
-                <View key={ci} style={{ width: colW, gap: 14 }}>
-                  {col.map((p) => (
-                    <PhotoButton key={p.id} photo={p} style={{ gap: 5 }}>
-                      <FourCutPhoto
-                        photo={p}
-                        all={all}
-                        width={colW}
-                        height={fourCutHeight(p, colW)}
-                        style={shadows.fourCut}
-                      />
-                      <Caption photo={p} />
-                    </PhotoButton>
-                  ))}
-                </View>
-              ))}
-            </View>
-          </View>
-        );
-      })}
-    </ScrollView>
-  );
-}
-
-function Caption({ photo }: { photo: Photo }) {
-  return (
-    <View style={styles.caption}>
-      <Text style={text('regular', 11, 15.4, colors.gray)}>{fmt.dotMonthDay(photo.takenOn)}</Text>
-      {photo.favorite ? <Icon name="starBadge" size={11} tint={colors.muted} /> : null}
-    </View>
   );
 }
 
@@ -517,19 +360,17 @@ const styles = StyleSheet.create({
   pickBar: {
     flexDirection: 'row', alignItems: 'center', paddingVertical: 7,
     paddingLeft: layout.screenPadding, paddingRight: layout.screenPadding - 12,
-    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.white,
+    marginHorizontal: 18, borderRadius: 28, borderWidth: 1, borderColor: colors.note.barBorder, backgroundColor: colors.note.bar,
   },
   pickButton: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, paddingHorizontal: 12, borderRadius: 12 },
   pickDivider: { width: 1, height: 16, backgroundColor: colors.border },
-  pickMark: { position: 'absolute', right: 6, top: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.white, backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
-  screen: { flex: 1, backgroundColor: colors.white },
+  upload: { position: 'absolute', right: 22, height: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, borderRadius: 24, backgroundColor: colors.button },
   row: { flexDirection: 'row', alignItems: 'center', paddingRight: 5 },
   iconButton: { width: 34, height: 44, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   pressed: { backgroundColor: colors.surface },
-  body: { flex: 1, backgroundColor: colors.white },
-  menu: { position: 'absolute', top: 100, right: 16, width: 180, backgroundColor: colors.white, borderRadius: 14, paddingVertical: 8 },
+  menu: { position: 'absolute', top: 100, right: 16, width: 180, borderWidth: 1, borderColor: colors.panelBorder, backgroundColor: colors.panel, borderRadius: 14, paddingVertical: 8 },
   menuItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 44, paddingHorizontal: 14 },
-  menuDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.ink },
+  menuDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.orange },
   gridMonth: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 14, paddingHorizontal: 20 },
   gridDay: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 38, paddingHorizontal: 20 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 2 },
@@ -539,13 +380,4 @@ const styles = StyleSheet.create({
   polaroid: { backgroundColor: colors.white, borderRadius: 3, padding: 7, paddingBottom: 0 },
   wishBadge: { position: 'absolute', left: 4, top: 4 },
   polaroidFoot: { minHeight: 30, flexDirection: 'row', alignItems: 'flex-start', gap: 2, paddingHorizontal: 2, paddingVertical: 6 },
-  filmMonth: { height: 52, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 2 },
-  filmDay: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 12, paddingBottom: 8, paddingHorizontal: 20 },
-  filmStrip: { marginHorizontal: 12, marginBottom: 8, backgroundColor: colors.film.strip, borderRadius: 3, paddingVertical: 6, paddingHorizontal: 8 },
-  sprocketRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2 },
-  sprocket: { width: 10, height: 7, borderRadius: 1.5, backgroundColor: colors.film.sprocket },
-  frame: { borderRadius: 2, overflow: 'hidden', backgroundColor: colors.film.frame },
-  stamp: { position: 'absolute', right: 6, bottom: 4 },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14 },
-  caption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
 });

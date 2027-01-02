@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Screen } from '@/components/paper';
 import { useAuth } from '@/auth/AuthProvider';
 import { OutlineButton, PrimaryButton } from '@/components/connect/ConnectLayout';
 import { useToast } from '@/components/Toast';
@@ -31,9 +31,9 @@ export default function RestoreScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <Screen style={styles.screen}>
       <View style={{ flex: 1, justifyContent: 'center' }}>
-        <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8 })}>{'삭제하기로 한\n계정이에요'}</Text>
+        <Text style={text('bold', 28, 39, colors.text, { letterSpacing: -0.8 })}>{'삭제하기로 한\n계정이에요'}</Text>
         <Text style={text('regular', 14, 23, colors.gray, { paddingTop: 13 })}>
           {deletion ? `${fmt.fullDay(deletion.scheduledFor)}에 내 기록이 모두 지워져요.\n` : ''}지금 취소하면 내 기록이 돌아와요.
         </Text>
@@ -52,8 +52,8 @@ export default function RestoreScreen() {
         />
         <OutlineButton label="로그아웃" onPress={() => run(signOut)} />
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: colors.white, paddingHorizontal: 24, paddingBottom: 24 } });
+const styles = StyleSheet.create({ screen: { flex: 1, paddingHorizontal: 24, paddingBottom: 24 } });

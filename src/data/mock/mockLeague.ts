@@ -8,34 +8,29 @@ const OTHERS: [string, number][] = [
   ['낮잠 너구리', 28], ['첫눈 강아지', 25], ['조용한 오리', 23], ['새콤한 귤', 20], ['느린 거북이', 13], ['막차 승객', 10],
 ];
 const MY_POINTS = 45;
-const NICKNAMES = ['밤샘 라디오', '포근한 가로등', '산책하는 귤', '말랑한 펭귄'];
+const NICKNAME = '밤샘 라디오';
 
-/** 목업 리그. 참가한 뒤 글을 하나 쓰면 순위가 보인다. 앱을 다시 켜면 처음으로 돌아간다 */
-export function createMockLeague(hasWritten: () => Promise<boolean>): LeagueRepository {
-  let joined: { division: LeagueDivision; nickname: string } | undefined;
+/** 목업 리그. 글을 쓰거나 퀴즈를 맞히면 순위가 보인다. 앱을 다시 켜면 처음으로 돌아간다 */
+export function createMockLeague(hasWritten: () => Promise<boolean>, quizPoints: () => Promise<number>): LeagueRepository {
+  let division: LeagueDivision = 'girlfriend';
   let resultSeen = false;
-  let draws = 0;
   return {
     async getLeague() {
-      if (!joined) return { status: 'notJoined' };
-      const wrote = await hasWritten();
+      const [wrote, quiz] = await Promise.all([hasWritten(), quizPoints()]);
       const league: League = {
-        ...joined,
+        division,
+        nickname: NICKNAME,
         tier: 1,
         weekStart: '2026-11-30',
         settling: false,
-        today: { wrote, withPhoto: false, hearted: false },
-        rows: wrote ? rows(joined.nickname) : [],
+        today: { wrote, withPhoto: false, hearted: false, quiz },
+        rows: wrote || quiz ? rows(NICKNAME) : [],
         lastResult: { weekStart: '2026-11-23', outcome: 'up', tier: 0, place: 3, points: 61, days: 5, short: 0 },
       };
       return { status: 'joined', league, resultSeen };
     },
-    drawNickname: async () => NICKNAMES[draws++ % NICKNAMES.length],
-    join: async (division, nickname) => {
-      joined = { division, nickname };
-    },
-    leave: async () => {
-      joined = undefined;
+    join: async (next) => {
+      division = next;
     },
     markResultSeen: async () => {
       resultSeen = true;

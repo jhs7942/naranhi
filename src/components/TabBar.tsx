@@ -8,32 +8,26 @@ import { colors, layout, text } from '@/theme/tokens';
 import type { IconName } from './icons';
 import { Icon } from './ui';
 
-const TABS: Record<string, { label: string; icon: IconName; noteIcon: IconName }> = {
-  index: { label: '홈', icon: 'tabHome', noteIcon: 'noteHome' },
-  records: { label: '기록', icon: 'tabRecord', noteIcon: 'noteRecord' },
-  album: { label: '사진첩', icon: 'tabAlbum', noteIcon: 'noteAlbum' },
-  schedule: { label: '일정', icon: 'tabSchedule', noteIcon: 'noteSchedule' },
+const TABS: Record<string, { label: string; icon: IconName }> = {
+  index: { label: '홈', icon: 'noteHome' },
+  records: { label: '기록', icon: 'noteRecord' },
+  album: { label: '사진첩', icon: 'noteAlbum' },
+  schedule: { label: '일정', icon: 'noteSchedule' },
 };
 
-/**
- * 하단 탭. 홈에서는 어두운 바탕 위에 떠 있고 가운데에 쓰기 버튼이 있다 (피그마 'GPT 1 홈').
- * 다른 탭에서는 흰 막대다 (피그마 'Navigation - 주요 메뉴', h58, 아이콘 25, 라벨 10.5)
- */
+/** 하단 탭. 어두운 바탕 위에 떠 있고 가운데에 쓰기 버튼이 있다 (피그마 'GPT 1 홈') */
 export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const note = state.routes[state.index].name === 'index';
-  const activeColor = note ? colors.note.cream : colors.ink;
-  const idleColor = note ? colors.note.creamDim : colors.gray;
   return (
-    <View style={note ? [styles.noteBar, { bottom: Math.max(insets.bottom, layout.noteBarGap) }] : [styles.bar, { paddingBottom: insets.bottom }]}>
+    <View style={[styles.bar, { bottom: Math.max(insets.bottom, layout.noteBarGap) }]}>
       {state.routes.map((route, index) => {
         const meta = TABS[route.name];
         if (!meta) return null;
         const focused = state.index === index;
-        const color = focused ? activeColor : idleColor;
+        const color = focused ? colors.note.cream : colors.note.creamDim;
         return (
           <Fragment key={route.key}>
-            {note && route.name === 'album' ? (
+            {route.name === 'album' ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="기록 쓰기"
@@ -50,9 +44,9 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
               onPress={() => {
                 if (!focused) navigateToTab(route.key);
               }}
-              style={[styles.item, note && styles.noteItem]}>
-              <Icon name={note ? meta.noteIcon : meta.icon} size={note ? 21 : 25} tint={color} />
-              <Text style={note ? text(focused ? 'bold' : 'regular', 12, 16, color) : text(focused ? 'bold' : 'medium', 10.5, 14.7, color)}>{meta.label}</Text>
+              style={styles.item}>
+              <Icon name={meta.icon} size={21} tint={color} />
+              <Text style={text(focused ? 'bold' : 'regular', 12, 16, color)}>{meta.label}</Text>
             </Pressable>
           </Fragment>
         );
@@ -63,13 +57,6 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
 
 const styles = StyleSheet.create({
   bar: {
-    flexDirection: 'row',
-    backgroundColor: colors.white,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  item: { flex: 1, height: layout.tabBarHeight - 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  noteBar: {
     position: 'absolute',
     left: 18,
     right: 18,
@@ -83,7 +70,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.note.bar,
     boxShadow: '0px 5px 16px rgba(9,5,4,0.5)',
   },
-  noteItem: { height: layout.noteBarHeight - 2, gap: 4 },
+  item: { flex: 1, height: layout.noteBarHeight - 2, alignItems: 'center', justifyContent: 'center', gap: 4 },
   write: {
     width: 49,
     height: 49,

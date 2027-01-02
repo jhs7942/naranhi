@@ -4,15 +4,15 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { Member, MemberId } from '@/data/types';
-import { colors, shadows, text } from '@/theme/tokens';
-import { icons, type IconName } from './icons';
+import { colors, text } from '@/theme/tokens';
+import { defaultTint, icons, type IconName } from './icons';
 
 export function Icon({ name, size, tint, style }: { name: IconName; size: number; tint?: string; style?: StyleProp<ViewStyle> }) {
   return (
     <Image
       source={icons[name]}
       style={[{ width: size, height: size }, style as object]}
-      tintColor={tint}
+      tintColor={tint ?? defaultTint(name)}
       contentFit="contain"
     />
   );
@@ -48,38 +48,16 @@ export function AvatarPair({ members, size, overlap, ring }: { members: readonly
   );
 }
 
-export function Fab({ icon, iconSize = 24, label, onPress, style }: { icon: IconName; iconSize?: number; label: string; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
+/** 큰 제목 탭 (일기/위시리스트, 사진/네컷). 고른 탭에는 손으로 그은 밑줄이 있다 */
+export function TitleTabs<T extends string>({ tabs, value, onChange }: { tabs: readonly { key: T; label: string }[]; value: T; onChange?: (key: T) => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.fab, shadows.fab, style]}>
-      <Icon name={icon} size={iconSize} />
-    </Pressable>
-  );
-}
-
-/** 큰 제목 탭 (일기/위시리스트, 사진/네컷) */
-export function TitleTabs<T extends string>({
-  tabs,
-  value,
-  onChange,
-  inactiveOpacity = 1,
-}: {
-  tabs: readonly { key: T; label: string }[];
-  value: T;
-  onChange?: (key: T) => void;
-  inactiveOpacity?: number;
-}) {
-  return (
-    <View accessibilityRole="tablist" style={[styles.row, { gap: 13 }]}>
+    <View accessibilityRole="tablist" style={[styles.row, { gap: 18 }]}>
       {tabs.map((t) => {
         const active = t.key === value;
         return (
-          <Pressable
-            key={t.key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
-            onPress={() => onChange?.(t.key)}
-            style={{ minHeight: 44, justifyContent: 'center', opacity: active ? 1 : inactiveOpacity }}>
-            <Text style={text('bold', 28, 39.2, active ? colors.ink : colors.gray, { letterSpacing: -0.56 })}>{t.label}</Text>
+          <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => onChange?.(t.key)} style={styles.titleTab}>
+            <Text style={text(active ? 'bold' : 'medium', 20, 28, active ? colors.text : 'rgba(255,255,255,0.58)', { letterSpacing: -0.4 })}>{t.label}</Text>
+            {active ? <Image source={icons.wave} style={styles.wave} contentFit="fill" /> : null}
           </Pressable>
         );
       })}
@@ -98,11 +76,11 @@ export function ScreenHeader({ title, action }: { title: string; action?: { labe
       <View style={styles.headerSide}>
         <IconButton icon="chevronLeft" label="뒤로" onPress={() => router.back()} />
       </View>
-      <Text style={text('bold', 16, 20)}>{title}</Text>
+      <Text style={text('bold', 15.5, 21)}>{title}</Text>
       <View style={[styles.headerSide, { alignItems: 'flex-end' }]}>
         {action ? (
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: action.disabled }} disabled={action.disabled} onPress={action.onPress} style={[styles.headerAction, action.disabled && { opacity: 0.4 }]}>
-            <Text style={text('regular', 12, 17, colors.gray)}>{action.label}</Text>
+            <Text style={text('medium', 14, 20, colors.orange)}>{action.label}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -110,7 +88,7 @@ export function ScreenHeader({ title, action }: { title: string; action?: { labe
   );
 }
 
-export function IconButton({ icon, size = 24, label, onPress, box = 44 }: { icon: IconName; size?: number; label: string; onPress?: () => void; box?: number }) {
+export function IconButton({ icon, size = 24, tint, label, onPress, box = 44 }: { icon: IconName; size?: number; tint?: string; label: string; onPress?: () => void; box?: number }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -118,7 +96,7 @@ export function IconButton({ icon, size = 24, label, onPress, box = 44 }: { icon
       onPress={onPress}
       hitSlop={4}
       style={({ pressed }) => [styles.iconButton, { width: box, height: box }, pressed && { backgroundColor: colors.surface }]}>
-      <Icon name={icon} size={size} />
+      <Icon name={icon} size={size} tint={tint} />
     </Pressable>
   );
 }
@@ -126,17 +104,8 @@ export function IconButton({ icon, size = 24, label, onPress, box = 44 }: { icon
 export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  fab: {
-    position: 'absolute',
-    right: 16,
-    bottom: 16,
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  titleTab: { minHeight: 44, justifyContent: 'center' },
+  wave: { position: 'absolute', left: 0, right: 0, bottom: 4, height: 5 },
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',

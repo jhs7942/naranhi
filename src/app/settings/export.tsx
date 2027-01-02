@@ -1,10 +1,9 @@
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PaperCard, Screen } from '@/components/paper';
 import { PrimaryButton } from '@/components/connect/ConnectLayout';
 import { useToast } from '@/components/Toast';
 import { ScreenHeader } from '@/components/ui';
@@ -37,7 +36,7 @@ export default function ExportScreen() {
   const [progress, setProgress] = useState<number | undefined>(undefined);
   const [file, setFile] = useState<ExportedFile | undefined>(undefined);
 
-  if (!data) return <SafeAreaView style={styles.screen} />;
+  if (!data) return <Screen />;
   const { me, partner, entries, photos } = data;
   const amount = `일기 ${entries.length}개와 사진 ${photos.length}장`;
   const empty = format === 'pdf' ? entries.length + photos.length === 0 : photos.length === 0;
@@ -69,15 +68,18 @@ export default function ExportScreen() {
 
   if (file) {
     return (
-      <SafeAreaView style={styles.screen}>
-        <ScreenHeader title="내 기록 보관하기" />
+      <Screen>
+        <ScreenHeader title="내 기록 내보내기" />
         <ScrollView contentContainerStyle={styles.done}>
-          <Image source={require('@/assets/figma/done-mark.png')} style={{ width: 76, height: 76 }} />
-          <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8, paddingTop: 26 })}>파일이 준비됐어요</Text>
+          <Text style={text('bold', 28, 39, colors.text, { letterSpacing: -0.8, paddingTop: 4 })}>파일이 준비됐어요</Text>
           <Text style={text('regular', 13, 23, colors.gray, { textAlign: 'center', paddingTop: 13 })}>{'이 파일은 기기에 저장해두고\n보고 싶을 때 꺼내보세요.'}</Text>
-          <Text style={text('medium', 14, 24, colors.ink, { textAlign: 'center', paddingTop: 90 })}>{file.name}</Text>
-          <Text style={text('regular', 11, 18, colors.gray, { paddingTop: 8 })}>{format === 'pdf' ? amount : `사진 ${photos.length}장`}</Text>
-          <Text style={text('regular', 10, 16, colors.checkbox, { paddingTop: 8 })}>{fmt.fullDay(today())}에 준비한 파일</Text>
+          <View style={{ width: '82%', marginTop: 64 }}>
+            <PaperCard style={styles.file}>
+              <Text style={text('medium', 15, 23, colors.ink, { textAlign: 'center' })}>{file.name}</Text>
+              <Text style={text('regular', 12, 18, colors.inkSoft)}>{format === 'pdf' ? amount : `사진 ${photos.length}장`}</Text>
+              <Text style={text('mono', 10.5, 16, colors.inkSoft)}>{fmt.fullDay(today())}에 준비한 파일</Text>
+            </PaperCard>
+          </View>
         </ScrollView>
         <View style={styles.footer}>
           <PrimaryButton label="기기에 저장하기" onPress={save} />
@@ -85,30 +87,26 @@ export default function ExportScreen() {
             <Text style={text('regular', 12, 22, colors.gray)}>설정으로 돌아가기</Text>
           </Pressable>
         </View>
-      </SafeAreaView>
+      </Screen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <ScreenHeader title="내 기록 보관하기" />
+    <Screen>
+      <ScreenHeader title="내 기록 내보내기" />
       <ScrollView contentContainerStyle={styles.body}>
-        <Text style={text('bold', 28, 39, colors.ink, { letterSpacing: -0.8 })}>내가 남긴 이야기</Text>
-        <Text style={text('regular', 14, 23, colors.gray, { paddingTop: 13 })}>{'내가 쓴 글과 올린 사진을\n파일로 받아둘 수 있어요.'}</Text>
-        <View style={styles.summary}>
-          <Text style={text('medium', 13, 19)}>내가 남긴 기록</Text>
-          <Text style={text('regular', 11, 16, colors.gray)}>{amount}</Text>
-        </View>
+        <Text style={text('regular', 14, 23, colors.gray)}>{'내가 쓴 글과 올린 사진을\n파일로 받아둘 수 있어요.'}</Text>
+        <Text style={text('bold', 18, 26, colors.text, { paddingTop: 20 })}>{amount}</Text>
         <View accessibilityRole="radiogroup" style={{ gap: 12, paddingTop: 28 }}>
           {FORMATS.map((f) => {
             const selected = f.key === format;
             return (
-              <Pressable key={f.key} accessibilityRole="radio" accessibilityState={{ selected }} disabled={progress !== undefined} onPress={() => setFormat(f.key)} style={[styles.option, selected && { borderColor: colors.ink }]}>
+              <Pressable key={f.key} accessibilityRole="radio" accessibilityState={{ selected }} disabled={progress !== undefined} onPress={() => setFormat(f.key)} style={[styles.option, selected && styles.optionOn]}>
                 <View style={{ flex: 1, gap: 6 }}>
-                  <Text style={text('medium', 14, 20)}>{f.label}</Text>
-                  <Text style={text('regular', 11, 16, colors.gray)}>{f.note}</Text>
+                  <Text style={text('medium', 15, 22)}>{f.label}</Text>
+                  <Text style={text('regular', 12, 18, colors.gray)}>{f.note}</Text>
                 </View>
-                <View style={[styles.radio, selected && { borderWidth: 5, borderColor: colors.ink }]} />
+                <View style={[styles.radio, selected && { borderWidth: 6, borderColor: colors.orange, backgroundColor: colors.white }]} />
               </Pressable>
             );
           })}
@@ -118,16 +116,16 @@ export default function ExportScreen() {
       <View style={styles.footer}>
         <PrimaryButton label={progress === undefined ? '파일로 준비하기' : `준비하고 있어요 ${Math.round(progress * 100)}%`} disabled={progress !== undefined || empty} onPress={prepare} />
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
   body: { paddingHorizontal: 24, paddingTop: 28, paddingBottom: 24 },
-  summary: { marginTop: 26, height: 79, borderRadius: 14, backgroundColor: colors.surface, paddingHorizontal: 18, justifyContent: 'center', gap: 4 },
-  option: { minHeight: 84, flexDirection: 'row', alignItems: 'center', padding: 18, borderRadius: 14, borderWidth: 1.2, borderColor: colors.border },
-  radio: { width: 17, height: 17, borderRadius: 9, borderWidth: 1.2, borderColor: colors.checkbox },
+  file: { alignItems: 'center', gap: 6, paddingVertical: 34, paddingHorizontal: 20 },
+  option: { minHeight: 78, flexDirection: 'row', alignItems: 'center', padding: 18, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: 'rgba(255,255,255,0.04)' },
+  optionOn: { borderColor: colors.text, backgroundColor: 'rgba(255,255,255,0.1)' },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.2, borderColor: colors.checkbox },
   done: { alignItems: 'center', paddingHorizontal: 24, paddingTop: 44, paddingBottom: 24 },
   footer: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 20 },
   textButton: { height: 44, alignItems: 'center', justifyContent: 'center' },

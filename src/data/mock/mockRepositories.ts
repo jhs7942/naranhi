@@ -7,6 +7,7 @@ import { toggleHeartedBy } from '@/lib/heart';
 import { byDate, kindOfColor } from '@/lib/schedule';
 
 import { createMockLeague } from './mockLeague';
+import { createMockQuiz } from './mockQuiz';
 import { couple as seedCouple, MOCK_TODAY, seedEntries, seedEvents, seedNotices, seedPhotos, seedWishes } from './seed';
 
 const KEY_LOCAL_ENTRIES = 'naranhi/diary/localEntries';
@@ -64,6 +65,8 @@ function createLocalFirstDiary() {
     async listEntriesByDate(date: string) {
       return (await all()).filter((e) => e.date === date);
     },
+    // 목업은 보낼 서버가 없다
+    async uploadPending() {},
     async createEntry(input: NewDiaryEntry) {
       const now = new Date();
       const created: DiaryEntry = {
@@ -125,7 +128,7 @@ export function createSettingsStore(scope = 'mock'): SettingsStore {
   return {
     async getAlbumTheme() {
       const v = await AsyncStorage.getItem(KEY_ALBUM_THEME);
-      return v === 'polaroid' || v === 'film' || v === 'grid' ? (v as AlbumTheme) : 'grid';
+      return v === 'polaroid' || v === 'film' || v === 'grid' ? (v as AlbumTheme) : 'film';
     },
     async setAlbumTheme(theme) {
       await AsyncStorage.setItem(KEY_ALBUM_THEME, theme);
@@ -238,6 +241,17 @@ function createPhotos(): PhotoRepository {
 export function createMockRepositories(): Repositories {
   let birthday: string | undefined = '2000-05-20';
   let couple = seedCouple;
+  const diary = createLocalFirstDiary();
+  const photos = createPhotos();
+  const schedule = createSchedule();
+  const wishlist = createWishlist();
+  const quiz = createMockQuiz(async () => ({
+    couple,
+    photos: await photos.listPhotos(),
+    entries: await diary.listEntries(),
+    events: await schedule.listEvents(),
+    wishes: await wishlist.listItems(),
+  }));
   return {
     // 목업: 연결 화면을 눌러 볼 수 있을 만큼만 흉내 낸다
     couple: {
@@ -262,12 +276,16 @@ export function createMockRepositories(): Repositories {
       getAccountDeletion: async () => undefined,
       cancelAccountDeletion: async () => {},
     },
-    diary: createLocalFirstDiary(),
-    photos: createPhotos(),
-    schedule: createSchedule(),
-    wishlist: createWishlist(),
+    diary,
+    photos,
+    schedule,
+    wishlist,
     notices: { listNotices: async () => seedNotices, sendMiss: async () => {} },
-    league: createMockLeague(async () => (await readJson<DiaryEntry[]>(KEY_LOCAL_ENTRIES, [])).length > 0),
+    league: createMockLeague(
+      async () => (await readJson<DiaryEntry[]>(KEY_LOCAL_ENTRIES, [])).length > 0,
+      async () => (await quiz.getDay(MOCK_TODAY))?.answers.filter((a) => a.correct).length ?? 0,
+    ),
+    quiz,
     settings: createSettingsStore(),
   };
 }

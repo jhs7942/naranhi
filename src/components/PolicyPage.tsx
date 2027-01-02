@@ -1,6 +1,6 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Screen } from '@/components/paper';
 import { IconButton } from '@/components/ui';
 import { backOr } from '@/lib/connectFlow';
 import { colors, text } from '@/theme/tokens';
@@ -18,7 +18,7 @@ export interface PolicySection {
  */
 export function PolicyPage({ title, intro, sections, effectiveDate }: { title: string; intro: string; sections: PolicySection[]; effectiveDate: string }) {
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+    <Screen edges={['top', 'bottom']}>
       <View style={styles.header}>
         {/* 로그인 전이면 첫 화면 대신 로그인 화면이 나온다 */}
         <IconButton icon="chevronLeft" label="뒤로" onPress={() => backOr('/')} />
@@ -47,12 +47,11 @@ export function PolicyPage({ title, intro, sections, effectiveDate }: { title: s
           <Text style={text('regular', 12.5, 19, colors.gray, { paddingTop: 28 })}>시행일: {effectiveDate}</Text>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
   header: { height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6 },
   body: { paddingHorizontal: 22, paddingTop: 8, paddingBottom: 40 },
   // 웹처럼 넓은 화면에서도 글줄이 너무 길어지지 않게 한다

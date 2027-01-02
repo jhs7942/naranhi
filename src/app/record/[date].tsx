@@ -2,12 +2,15 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Waiting } from '@/components/Waiting';
+import { PhotoImage } from '@/components/PhotoImage';
 import { BottomPanel, PanelButton, PanelTextButton } from '@/components/BottomPanel';
+import { PaperAuthor, PaperDate } from '@/components/DayPaper';
 import { EntryPhotoRemovalPanel } from '@/components/EntryPhotoRemovalPanel';
+import { PaperCard, Screen } from '@/components/paper';
 import { useToast } from '@/components/Toast';
-import { Icon, IconButton } from '@/components/ui';
+import { Icon, IconButton, ScreenHeader } from '@/components/ui';
 import { useQuery, useRepositories } from '@/data/DataProvider';
 import type { Couple, DateKey, DiaryEntry, Photo } from '@/data/types';
 import { dayCount, fmt, today } from '@/lib/date';
@@ -15,12 +18,12 @@ import { toggleHeartedBy } from '@/lib/heart';
 import { useHeartToggle } from '@/lib/useHeartToggle';
 import { colors, text } from '@/theme/tokens';
 
-/** 기록 4 · 상세 */
+/** 기록 상세. 글마다 종이 한 장 */
 export default function RecordDetailScreen() {
   const { date = today() } = useLocalSearchParams<{ date: string }>();
   const repos = useRepositories();
   const toast = useToast();
-  const { data, setData, reload } = useQuery(async (r) => {
+  const { data, error, setData, reload, refresh } = useQuery(async (r) => {
     const [couple, entries, photos] = await Promise.all([r.couple.getCouple(), r.diary.listEntries(), r.photos.listPhotos()]);
     return { couple, entries, photos };
   });
@@ -33,7 +36,7 @@ export default function RecordDetailScreen() {
   const [deleting, setDeleting] = useState(false);
   const toggleHeart = useHeartToggle(reload);
 
-  if (!data) return <SafeAreaView style={styles.screen} />;
+  if (!data) return <Screen ground="violet">{error ? <><ScreenHeader title="기록" /><Waiting failed="기록을 불러오지 못했어요" onRetry={refresh} /></> : null}</Screen>;
   const { couple, photos } = data;
   const entries = data.entries.filter((e) => e.date === date);
   // 기록은 최신 순이다. 이전 = 더 오래된 날, 다음 = 더 최근 날
@@ -75,20 +78,22 @@ export default function RecordDetailScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <Screen ground="violet">
       <View style={styles.header}>
         <View style={styles.side}>
           <IconButton icon="chevronLeft" label="뒤로" onPress={() => router.back()} />
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="일기장으로 보기" onPress={() => router.push({ pathname: '/diary-book', params: { date } })}>
-          <Text style={text('bold', 16.5, 19.8, colors.ink, { textAlign: 'center' })}>{fmt.longDay(date)}</Text>
-          {dayNo === undefined ? null : <Text style={text('regular', 12, 14.4, colors.gray, { textAlign: 'center' })}>{dayNo}일째</Text>}
-        </Pressable>
-        <View style={styles.side} />
+        <View>
+          <Text style={text('bold', 15.5, 21, colors.text, { textAlign: 'center' })}>{fmt.longDay(date)}</Text>
+          {dayNo === undefined ? null : <Text style={text('regular', 12, 17, colors.gray, { textAlign: 'center' })}>{dayNo}일째</Text>}
+        </View>
+        <View style={[styles.side, { justifyContent: 'flex-end' }]}>
+          <IconButton icon="book" label="일기장으로 보기" onPress={() => router.push({ pathname: '/diary-book', params: { date } })} />
+        </View>
       </View>
 
       {/* 다른 날로 넘어가면 맨 위부터 보이도록 key로 새로 그린다 */}
-      <ScrollView key={date} contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView key={date} contentContainerStyle={{ paddingTop: 10, paddingBottom: 24 }}>
         {entries.length === 0 ? <Text style={text('regular', 14, 23, colors.gray, { textAlign: 'center', paddingVertical: 120 })}>이날은 남긴 기록이 없어요</Text> : null}
         {entries.map((e, i) => {
           const entryPhotos = e.photoIds.flatMap((id) => photos.find((p) => p.id === id) ?? []);
@@ -130,10 +135,10 @@ export default function RecordDetailScreen() {
         title="이 기록을 지울까요?"
         message={deletingEntry?.photoIds.length ? '지운 글은 되돌릴 수 없어요.\n함께 올린 사진은 사진첩에 남아요.' : '지운 글은 되돌릴 수 없어요.'}
         onClose={closePanel}>
-        <PanelButton label="지우기" danger disabled={deleting} onPress={remove} />
+        <PanelButton label="지우기" danger busy={deleting} onPress={remove} />
         <PanelTextButton label="그대로 두기" onPress={closePanel} />
       </BottomPanel>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -174,31 +179,36 @@ function Article({
   const partnerHearted = mine && partner !== undefined && entry.heartedBy.includes(partner.id);
 
   return (
-    <View style={[styles.article, !first && styles.articleDivider]}>
+    <PaperCard tilt={first ? 0.4 : -0.4} style={styles.article}>
       <View style={styles.authorRow}>
-        <Text style={text('bold', 15, 21)}>{author?.name}</Text>
-        <Text style={text('regular', 12.5, 18, colors.gray)}>{fmt.time(entry.createdAt)}</Text>
-        <View style={{ flex: 1 }} />
-        {mine ? <IconButton icon="pencil" size={18} box={36} label="기록 편집" onPress={onEdit} /> : null}
+        <View style={{ flex: 1 }}>
+          {first ? <PaperDate date={entry.date} /> : null}
+          <PaperAuthor entry={entry} name={author?.name} note={fmt.time(entry.createdAt)} />
+        </View>
+        {mine ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="기록 편집" onPress={onEdit} style={styles.edit}>
+            <Icon name="pencil" size={19} tint={colors.inkSoft} />
+          </Pressable>
+        ) : null}
       </View>
       {photos.length > 0 ? <ArticlePhotos photos={photos} entryId={entry.id} /> : null}
-      {entry.body ? <Text style={[text('batang', 17, 31.5), styles.body, photos.length === 0 && { paddingTop: 0 }]}>{entry.body}</Text> : null}
+      {entry.body ? <Text style={[text('batang', 17, 31.5, colors.ink), styles.body]}>{entry.body}</Text> : null}
       <View style={styles.reactions}>
         {mine ? (
           partnerHearted ? (
             <View style={styles.heartChip}>
               <Icon name="heartFilled" size={16} />
-              <Text style={text('regular', 13, 18.2, colors.red)}>{partner.name}님의 하트</Text>
+              <Text style={text('regular', 13, 18.2, colors.inkSoft)}>{partner.name}님의 하트</Text>
             </View>
           ) : null
         ) : (
           <Pressable accessibilityRole="button" accessibilityState={{ selected: iHearted }} onPress={onToggleHeart} style={styles.heartButton}>
-            <Icon name={iHearted ? 'heartFilled' : 'heartOutline'} size={20} />
-            <Text style={text('regular', 14, 19.6, iHearted ? colors.red : colors.text2)}>하트</Text>
+            <Icon name={iHearted ? 'heartFilled' : 'heartOutline'} size={20} tint={iHearted ? undefined : colors.inkSoft} />
+            <Text style={text('regular', 14, 19.6, colors.inkSoft)}>하트</Text>
           </Pressable>
         )}
       </View>
-    </View>
+    </PaperCard>
   );
 }
 
@@ -253,15 +263,15 @@ function EditArticle({
   };
 
   return (
-    <View style={[styles.article, !first && styles.articleDivider]}>
+    <PaperCard style={styles.article}>
       <View style={styles.authorRow}>
-        <Text style={text('bold', 15, 21)}>기록 편집</Text>
+        <Text style={text('bold', 15, 21, colors.ink)}>기록 편집</Text>
         <View style={{ flex: 1 }} />
         <Pressable accessibilityRole="button" disabled={saving} onPress={onCancel} hitSlop={8} style={styles.editAction}>
-          <Text style={text('regular', 14, 20, colors.text2)}>취소</Text>
+          <Text style={text('regular', 14, 20, colors.inkSoft)}>취소</Text>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !changed || empty || saving }} disabled={!changed || empty || saving} onPress={save} hitSlop={8} style={styles.editAction}>
-          <Text style={text('bold', 14, 20, changed && !empty && !saving ? colors.ink : colors.gray)}>저장</Text>
+          <Text style={text('bold', 14, 20, changed && !empty && !saving ? colors.pen : 'rgba(29,28,34,0.4)')}>저장</Text>
         </Pressable>
       </View>
 
@@ -287,7 +297,7 @@ function EditArticle({
         </View>
       ) : null}
       {removed.length > 0 ? (
-        <Text style={text('regular', 12, 18, colors.gray, { paddingHorizontal: 22, paddingTop: 8 })}>저장할 때 사진첩에 남길지 선택할 수 있어요.</Text>
+        <Text style={text('regular', 12, 18, colors.inkSoft, { paddingHorizontal: 20, paddingTop: 8 })}>저장할 때 사진첩에 남길지 선택할 수 있어요.</Text>
       ) : null}
 
       <TextInput
@@ -296,15 +306,16 @@ function EditArticle({
         multiline
         autoFocus
         placeholder="이날은 어땠어요?"
-        placeholderTextColor={colors.gray}
+        placeholderTextColor="rgba(29,28,34,0.42)"
+        selectionColor={colors.pen}
         accessibilityLabel="이야기 고치기"
         textAlignVertical="top"
-        style={[text('batang', 17, 31.5), styles.body, styles.editInput]}
+        style={[text('batang', 17, 31.5, colors.ink), styles.body, styles.editInput]}
       />
-      {empty ? <Text style={text('regular', 12, 18, colors.warn, { paddingHorizontal: 22 })}>글이나 사진이 하나는 있어야 해요. 모두 지우려면 아래 &apos;기록 지우기&apos;를 눌러 주세요.</Text> : null}
+      {empty ? <Text style={text('regular', 12, 18, colors.danger, { paddingHorizontal: 20 })}>글이나 사진이 하나는 있어야 해요. 모두 지우려면 아래 &apos;기록 지우기&apos;를 눌러 주세요.</Text> : null}
 
       <Pressable accessibilityRole="button" disabled={saving} onPress={onDelete} style={styles.deleteRow}>
-        <Icon name="trashRed" size={16} />
+        <Icon name="trashRed" size={16} tint={colors.danger} />
         <Text style={text('medium', 14, 20, colors.danger)}>기록 지우기</Text>
       </Pressable>
       {confirming ? (
@@ -317,20 +328,24 @@ function EditArticle({
           onSaved={onSaved}
         />
       ) : null}
-    </View>
+    </PaperCard>
   );
 }
 
+const PAGE_SIDE = 14;
+const PHOTO_INSET = 16;
+
 /** 옆으로 넘겨 보는 사진. 누르면 크게 본다 */
 function ArticlePhotos({ photos, entryId }: { photos: Photo[]; entryId: string }) {
-  const { width } = useWindowDimensions();
+  const window = useWindowDimensions();
+  const width = window.width - PAGE_SIDE * 2 - PHOTO_INSET * 2;
   const [index, setIndex] = useState(0);
   return (
-    <View>
+    <View style={{ marginHorizontal: PHOTO_INSET }}>
       <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32} onScroll={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}>
         {photos.map((p) => (
           <Pressable key={p.id} accessibilityRole="button" accessibilityLabel="사진 크게 보기" onPress={() => router.push({ pathname: '/photo/[id]', params: { id: p.id, entryId } })} style={[styles.photo, { width }]}>
-            <Image source={p.source} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <PhotoImage photo={p} />
           </Pressable>
         ))}
       </ScrollView>
@@ -346,15 +361,14 @@ function ArticlePhotos({ photos, entryId }: { photos: Photo[]; entryId: string }
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
   header: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 },
   side: { flex: 1, flexDirection: 'row' },
-  article: { paddingTop: 12, paddingBottom: 6 },
-  articleDivider: { marginTop: 10, paddingTop: 18, borderTopWidth: 1, borderTopColor: colors.border },
-  authorRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 20, paddingRight: 12, paddingBottom: 8, minHeight: 38 },
+  article: { marginHorizontal: PAGE_SIDE, marginBottom: 18, paddingTop: 18, paddingBottom: 8 },
+  authorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingLeft: 20, paddingRight: 10, paddingBottom: 12, minHeight: 38 },
+  edit: { position: 'absolute', right: 8, top: -8, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   photoCount: { position: 'absolute', right: 12, top: 12, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.45)', pointerEvents: 'none' },
   photo: { aspectRatio: 390 / 293, backgroundColor: colors.surfaceAlt },
-  body: { paddingTop: 14, paddingHorizontal: 22 },
+  body: { paddingTop: 12, paddingHorizontal: 20 },
   reactions: { minHeight: 46, paddingHorizontal: 12, justifyContent: 'center' },
   heartButton: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 10, borderRadius: 12, alignSelf: 'flex-start' },
   heartChip: { flexDirection: 'row', alignItems: 'center', gap: 5, padding: 10, paddingVertical: 12 },

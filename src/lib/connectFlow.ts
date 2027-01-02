@@ -63,10 +63,11 @@ export function inviteMessage(status: InviteStatus): string | undefined {
   }
 }
 
-/** 남은 시간 '23:41' (시:분) */
+/** 남은 시간 '23시간 41분' */
 export function remaining(expiresAt: string, now: number): string {
   const minutes = Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 60_000));
-  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours}시간 ${minutes % 60}분` : `${minutes}분`;
 }
 
 function inviteShareText(code: string): string {

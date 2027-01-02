@@ -5,7 +5,9 @@ import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, text } from '@/theme/tokens';
+import { Button } from './Button';
 import type { IconName } from './icons';
+import { PaperTexture } from './paper';
 import { Icon } from './ui';
 
 /**
@@ -13,7 +15,7 @@ import { Icon } from './ui';
  * transparentModal 라우트 안에서 쓴다. 어두운 배경을 누르면 닫힌다.
  * top을 주면 위에서 그만큼 띄우고 화면을 채운다. 안 주면 내용 높이만큼만 아래에서 올라온다 (한줄쓰기).
  */
-export function SheetScreen({ top, children }: { top?: number; children: ReactNode }) {
+export function SheetScreen({ top, paper, children }: { top?: number; /** 어두운 판 대신 밝은 종이 (약속 넣기) */ paper?: boolean; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const fitContent = top === undefined;
   const dim = useRef<ComponentRef<typeof View>>(null);
@@ -21,15 +23,15 @@ export function SheetScreen({ top, children }: { top?: number; children: ReactNo
   return (
     // 안드로이드: 키보드가 가리는 만큼 시트를 밀어 올린다 (아래 useAndroidKeyboardLift)
     // 어두운 배경은 화면(라우트)째 제자리에서 페이드로 나타나고(_layout의 sheetOptions),
-    // 흰 시트만 아래에서 미끄러져 올라온다 (전에는 어두운 배경까지 같이 올라왔다)
+    // 시트만 아래에서 미끄러져 올라온다 (전에는 어두운 배경까지 같이 올라왔다)
     <View ref={dim} style={[styles.dim, { paddingBottom: androidLift }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={() => router.back()} style={StyleSheet.absoluteFill} />
       <Animated.View
         entering={SlideInDown.duration(280)}
         style={fitContent ? styles.sheetFit : [styles.sheetFull, { marginTop: insets.top + top }]}>
         {/* 아이폰은 KeyboardAvoidingView가 키보드만큼 올려 준다 */}
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.sheet, fitContent ? styles.sheetFit : styles.sheetFull]}>
-          <View style={styles.grabber} />
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.sheet, paper && styles.sheetPaper, fitContent ? styles.sheetFit : styles.sheetFull]}>
+          {paper ? <PaperTexture /> : <View style={styles.grabber} />}
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 20, paddingBottom: insets.bottom + 12 }}>
             {children}
           </ScrollView>
@@ -120,27 +122,19 @@ export function SheetInput({
 export function SheetButtons({ canSave, onSave }: { canSave: boolean; onSave: () => void }) {
   return (
     <View style={styles.buttons}>
-      <Pressable accessibilityRole="button" onPress={() => router.back()} style={[styles.button, { backgroundColor: colors.albumBg }]}>
-        <Text style={text('bold', 15, 21)}>취소</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !canSave }}
-        disabled={!canSave}
-        onPress={onSave}
-        style={[styles.button, { backgroundColor: colors.ink }, !canSave && { opacity: 0.35 }]}>
-        <Text style={text('bold', 15, 21, colors.white)}>저장</Text>
-      </Pressable>
+      <Button label="취소" tone="plain" onPress={() => router.back()} style={{ flex: 1 }} />
+      <Button label="저장" disabled={!canSave} onPress={onSave} style={{ flex: 1 }} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
+  dim: { flex: 1, backgroundColor: colors.dim },
   // 공통 모양만 둔다. flex: 1을 여기 두면 안 된다:
   // 네이티브(Yoga)는 flexBasis: 'auto'를 '안 정함'으로 봐서 flex: 1의 시작 높이 0이 남고,
-  // 내용 높이 시트가 높이 0(위 여백 10px만 흰 줄로 보임)으로 접혔다. 웹(CSS)에서만 멀쩡했다.
-  sheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 10, overflow: 'hidden' },
+  // 내용 높이 시트가 높이 0(위 여백 10px만 줄로 보임)으로 접혔다. 웹(CSS)에서만 멀쩡했다.
+  sheet: { backgroundColor: colors.panel, borderWidth: 1, borderBottomWidth: 0, borderColor: colors.panelBorder, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 10, overflow: 'hidden' },
+  sheetPaper: { backgroundColor: colors.paper, borderWidth: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0, paddingTop: 0, marginHorizontal: 10 },
   // top을 준 시트: 위에서 top만큼 띄우고 남은 화면을 채운다
   sheetFull: { flex: 1 },
   // 내용 높이 시트: 내용만큼 아래에 붙고, 내용이 화면보다 길면 줄어들어 안에서 스크롤된다
@@ -151,7 +145,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: colors.white,
+    backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1.2,
     borderColor: colors.track,
     borderRadius: 12,
@@ -159,8 +153,7 @@ const styles = StyleSheet.create({
     paddingRight: 12,
     minHeight: 46,
   },
-  inputFocused: { borderWidth: 1.5, borderColor: colors.ink },
+  inputFocused: { borderWidth: 1.5, borderColor: colors.text },
   inputText: { flex: 1, paddingVertical: 12, outlineStyle: 'none' } as object,
   buttons: { flexDirection: 'row', gap: 10 },
-  button: { flex: 1, paddingVertical: 15, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
 });

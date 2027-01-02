@@ -83,6 +83,20 @@ export interface DiaryEntry {
   syncState: SyncState;
 }
 
+/** 퀴즈 한 문제의 답. question은 문제 이름 (lib/quiz의 key) */
+export interface QuizAnswer {
+  question: string;
+  pick: string;
+  answer: string;
+  correct: boolean;
+}
+
+/** 그날 내가 푼 문제와, 되도록 다시 내지 않을 최근 문제의 이름 */
+export interface QuizDay {
+  answers: QuizAnswer[];
+  recent: string[];
+}
+
 /** 일기장 글자 크기 배율 */
 export const TEXT_SCALES = [1, 1.15, 1.3] as const;
 
@@ -271,7 +285,8 @@ export interface League {
   weekStart: DateKey;
   /** 월요일 오전 9시 전이라 지난주 결과를 아직 정하지 않았다 */
   settling: boolean;
-  today: { wrote: boolean; withPhoto: boolean; hearted: boolean };
+  /** quiz는 오늘 맞힌 문제 수 */
+  today: { wrote: boolean; withPhoto: boolean; hearted: boolean; quiz: number };
   /** 점수 높은 순. 이번 주 첫 기록 전이면 비어 있다 */
   rows: LeagueRow[];
   /** 지난주에 겨뤘으면 그 결과 */
